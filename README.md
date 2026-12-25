@@ -43,6 +43,7 @@ changed on both sides, both texts are kept.
 
 Without the stick, choose **Export**. This writes the whole diary, still encrypted, into one
 file, `portableDiary-<date>-<time>.diary`. Take it along in any way you like, and import it there.
+It opens only with the passphrase (and key file) or the recovery code of that diary.
 
 Import again whenever you like, in either direction. Copies of the same diary do not ask
 for the passphrase. An import only reads the other side, and never deletes a day. The

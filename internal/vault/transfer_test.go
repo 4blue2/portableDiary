@@ -170,7 +170,7 @@ func unlockWith(t *testing.T, dir string, c Credential) *Vault {
 
 func TestExportedFile(t *testing.T) {
 	t.Parallel()
-	v, dir, _ := create(t)
+	v, dir, code := create(t)
 	put(t, v, "2026-01-01", "secret words")
 	put(t, v, "2026-01-02", "more of them")
 	out := t.TempDir()
@@ -193,8 +193,10 @@ func TestExportedFile(t *testing.T) {
 		t.Fatal(tree(t, out))
 	}
 	b, _ := os.ReadFile(auto)
-	if bytes.Contains(b, []byte("secret")) {
-		t.Fatal("readable text in the file")
+	for _, s := range []string{"secret", "words", "more of", "2026-01", pass, code} {
+		if bytes.Contains(b, []byte(s)) {
+			t.Fatalf("%q can be read in the file", s)
+		}
 	}
 
 	there := filepath.Join(t.TempDir(), "diary")
@@ -205,8 +207,25 @@ func TestExportedFile(t *testing.T) {
 	w = reopen(t, w, there, pass)
 	w.Close()
 
+	// Without the passphrase, the recovery code opens it, and nothing else does.
+	o, _, wrong := create(t)
+	coded := filepath.Join(t.TempDir(), "diary")
+	recovery := func(s string) Credential { return Credential{Kind: KindRecovery, Secret: []byte(s)} }
+	for _, c := range []Credential{cred("not the passphrase"), recovery(wrong), cred(code)} {
+		if _, _, err := ImportNew(coded, locate(t, auto, coded), c); !errors.Is(err, ErrWrongKey) {
+			t.Fatal(err)
+		}
+	}
+	if exists(coded) {
+		t.Fatal("a refused import left something behind")
+	}
+	w, r, err = ImportNew(coded, locate(t, auto, coded), recovery(code))
+	if err != nil || r.counts() != [5]int{2} || text(t, w, "2026-01-01") != "secret words" {
+		t.Fatal(r, err)
+	}
+	w.Close()
+
 	// A diary with another passphrase asks for it, and ours stays.
-	o, _, _ := create(t)
 	put(t, o, "2026-01-02", "mine")
 	if err := o.Close(); err != nil {
 		t.Fatal(err)

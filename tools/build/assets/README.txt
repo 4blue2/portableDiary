@@ -18,7 +18,9 @@ To take your diary to another computer that has portableDiary, connect the stick
 there, start the program on that computer, choose "Import" (Ctrl+I) and enter where
 the stick is. If you already write there, too, the days of both come together and
 nothing is lost. Without the stick, choose "Export" (Ctrl+O), which puts the whole
-diary into one encrypted file, and import that file on the other computer.
+diary into one encrypted file, and import that file on the other computer. It opens
+only with your passphrase or your recovery code. "Save as text files" in Vault is
+something else: everyone can read those files.
 
 To update the program, open Vault, choose "Update", and paste the path of the zip
 file with the new version. Your diary is not changed.

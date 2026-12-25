@@ -605,7 +605,7 @@ async function vault() {
     const p = await pick({ title: 'Where should the text files go?' });
     if (!p) return;
     const who = proof(), err = h('div', { role: 'alert' });
-    const d = dialog(h('h2', {}, 'Save as text files'), h('div.note.bad', {}, 'These files are not encrypted. Anyone who gets hold of them can read them, and deleted files can often be recovered.'), h('p', {}, p), who.el, err,
+    const d = dialog(h('h2', {}, 'Save as text files'), h('div.note.bad', {}, 'These files are not encrypted. Anyone who gets hold of them can read them, and deleted files can often be recovered. For an encrypted file, cancel and press Ctrl+O.'), h('p', {}, p), who.el, err,
       h('div.end', {}, button('Cancel', () => d.remove()), (() => {
         const go = button('Save', () => working(go, 'Saving', async () => { const r = await rpc('savetext', { path: p, ...(await who.cred()) }); d.remove(); notice(`${plural(r.days, 'day')} saved as text in ${r.path}`); }).catch((e) => { if (e.code) { d.remove(); fail(e); } else err.replaceChildren(h('div.note.bad', {}, cap(e.message))); }));
         if (who.input) onEnter(who.input, () => go.click());
@@ -638,7 +638,7 @@ async function vault() {
   frame(
     h('section', {}, h('h2', {}, 'Import and export'),
       h('p', {}, 'Import brings in a diary from a USB stick, a folder or an exported file. Nothing you have here is lost: where a day was changed in both, both texts are kept.'),
-      h('p', {}, 'Export puts the whole diary into one file, to take it to another computer or to keep as a backup. The file is encrypted and opens with your passphrase.'),
+      h('p', {}, 'Export puts the whole diary into one encrypted file, to take it to another computer or to keep as a backup. ' + opensWith()),
       h('div.row', {}, !ro && button('Import', importDiary, 'btn', { title: 'Ctrl+I' }), button('Export', exportDiary, 'btn', { title: 'Ctrl+O' }))),
     h('section', {}, h('h2', {}, 'Settings'),
       set('Live encryption', 'Encrypts each sentence as you finish it', select('live', s.live, [[false, 'Off'], [true, 'On']], () => toggleLive())),
@@ -648,8 +648,8 @@ async function vault() {
       set('Theme', '', select('theme', s.theme, THEMES.map((t) => [t, t]), (v) => setSetting({ theme: v }))),
       set('Text size', '', select('size', s.size, [14, 16, 18, 20, 24].map((n) => [n, n + ' px']), (v) => setSetting({ size: +v })))),
     h('section', {}, h('h2', {}, 'My words'), mine),
-    h('section', {}, h('h2', {}, 'Readable copy'),
-      h('p', {}, 'Your diary is yours. Save it as plain text, one file per day, in folders by year and month. Other programs can read these files, and so can other people. They cannot be imported again.'), text),
+    h('section', {}, h('h2', {}, 'Text files, not encrypted'),
+      h('p', {}, 'Your diary is yours. Save it as plain text, one file per day, in folders by year and month. Everyone can read these files, without a passphrase, and they cannot be imported again. For an encrypted file, use Export at the top of this page.'), text),
     h('section', {}, h('h2', {}, 'Integrity'), h('p', {}, 'Every file is checked each time you unlock. Damage, tampering, swapped, missing and rolled-back files are all noticed.'), problems, verify),
     !ro && h('section', { id: 'change' }, h('h2', {}, 'Change passphrase'), h('p', {}, 'This makes new keys and encrypts every entry again. Files you exported earlier keep their old passphrase.'), h('div.narrow', {}, cur.el), change.el),
     !ro && h('section', {}, h('h2', {}, 'Recovery code'), h('p', {}, S.info.recovery ? 'This diary has a recovery code. Making a new one disables the old one.' : 'This diary has no recovery code. If you forget the passphrase, it cannot be opened.'), h('div.narrow', {}, cur2.el), code),
@@ -740,12 +740,15 @@ function importDiary() {
   }).catch(() => found.replaceChildren());
 }
 
+// opensWith says what an exported file needs: what the diary needs right now.
+const opensWith = () => `It opens only with your passphrase${S.info.keyfile ? ' and key file' : ''}${S.info.recovery ? ', or with your recovery code' : ''}.`;
+
 // exportDiary writes the whole diary into one encrypted file.
 function exportDiary() {
   const quick = h('div.row');
   const p = place({
     title: 'Export', label: 'Where should the file go?', action: 'Export', doing: 'Exporting', choose: 'Where should the file go?', extra: quick,
-    about: 'Choose a folder or a USB stick. The file is encrypted and opens with your passphrase. On the other computer, start portableDiary and choose Import.',
+    about: 'Choose a folder or a USB stick. The file is encrypted. ' + opensWith() + ' On the other computer, start portableDiary and choose Import.',
     run: async (path) => {
       const r = await rpc('export', { path });
       p.d.remove();

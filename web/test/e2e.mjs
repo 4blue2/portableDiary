@@ -213,6 +213,13 @@ async function copies({ base, stick, open, step }) {
   await w.see('This diary has a recovery code');
   step('a recovery code can be added later');
 
+  const coded = join(base, 'coded'), wrong = rec.replace(/[A-Z0-9]/, (c) => (c === 'A' ? 'B' : 'A'));
+  mkdirSync(coded);
+  await w.click('Export');
+  await w.see('It opens only with your passphrase and key file, or with your recovery code.');
+  await w.locate(coded);
+  await until('the file', async () => files(coded).some((f) => f.endsWith('.diary')));
+
   await mark('Change passphrase');
   await w.fill('#here input[type=password]', PASS); await w.choose('#here input[type=file]', key);
   await w.fill('#p1', PASS + ' two'); await w.fill('#p2', PASS + ' two');
@@ -242,6 +249,21 @@ async function copies({ base, stick, open, step }) {
   assert.equal(await w.text(), 'Zanzibar was sunny.');
   await w.close();
   step('the exported file opens with its old passphrase and key file, and not with another file');
+
+  assert.deepEqual(contains(coded, ['Zanzibar', rec]), []);
+  w = await open(join(stick, 'coded'));
+  await w.see('NEW DIARY');
+  await w.click('Import'); await w.locate(files(coded)[0]);
+  await until('passphrase', () => visible('#ipass'));
+  await w.click('Use the recovery code instead');
+  await w.type(wrong); await w.key(...ENTER);
+  await w.see('This recovery code has a typing mistake in it');
+  await w.type(rec); await w.key(...ENTER); // the wrong one is selected
+  await w.see('You used the recovery code, so choose a new passphrase below.');
+  await w.click('Write'); await w.see('INSERT TIME');
+  assert.equal(await w.text(), 'Zanzibar was sunny.');
+  await w.close();
+  step('without the passphrase, the exported file opens only with its recovery code');
 }
 
 // moving takes a diary from a stick to a laptop and back, with the keyboard alone.
