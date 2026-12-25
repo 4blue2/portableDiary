@@ -99,6 +99,7 @@ expert has audited it.
 | --- | --- |
 | Windows 11 with Chrome | end-to-end test of the finished program |
 | Linux x64 with Chromium | the same test, in a Debian container, from a drive that does not allow programs to run |
+| Arch Linux x64 with Chromium | the same test, with the program installed as a package, in a container |
 | Updating from the window | Windows and Linux: a finished older version replaces itself with the new one and starts it |
 | Linux x64 with Firefox | typing, live encryption, spelling, saving and closing |
 | Linux ARM64 | starts, and the encryption tests pass, in an emulator |

@@ -31,6 +31,17 @@ Brave, Chromium, Vivaldi or Firefox. The diary is created next to the program, i
 
 Keep a backup somewhere else, and your recovery code on paper.
 
+## Installed on Linux
+
+The program can also be installed like any other, for example with the Arch package
+below. It is then called `portablediary`, keeps the diary in `~/portableDiary/diary`,
+and is updated together with the system instead of in Vault. Updating or removing the
+package never touches the diary.
+
+To work on a diary that is on a stick, start it with
+`portablediary --data <path of the folder "diary">`. To bring both together, use
+**Vault → Merge another copy**.
+
 ## Update it
 
 The program and the diary are separate. An update replaces the program and never
@@ -84,6 +95,14 @@ To include updating from the window, make an earlier version with
 `go run ./tools/build -version 1.2.9 -dist <folder>`, and set `OLD` to that folder and
 `NEW` to `dist`.
 
+## Package it
+
+[packaging/arch](packaging/arch) is the recipe for Arch Linux. It is also the whole
+folder that goes to `pkgbuilds/portablediary` in
+[Omarchy's repository](https://github.com/omacom/omarchy-pkgs). It downloads a version
+from GitHub, so that version has to be there first, as a public release with the tag
+`v<version>`. Then set `pkgver`, and on Arch run `updpkgsums` and `makepkg` in that folder.
+
 | Folder | What is in it |
 | --- | --- |
 | `internal/crypt` | ciphers, key derivation, protected memory |
@@ -94,8 +113,13 @@ To include updating from the window, make an earlier version with
 | `internal/server` | encrypted connection between window and program |
 | `internal/launch` | finding a browser, deciding where the diary lives |
 | `web` | the interface |
+| `packaging` | recipe and menu entry for Linux packages |
 | `tools/build` | makes `dist` |
 | `tools/words` | makes the word list |
+
+## Licence
+
+portableDiary is free to use, change and share under the [MIT licence](LICENSE).
 
 The font is Monaspace Argon (SIL Open Font License). The word list comes from
 [SCOWL](http://wordlist.aspell.net/), see `internal/spell/LICENSE.txt`. The look is inspired by

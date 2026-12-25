@@ -43,7 +43,7 @@ node --test web/test/editor.test.mjs
 node --test --test-name-pattern='F7' web/test/editor.test.mjs
 
 # End to end, in a real browser. Q is a free drive letter, needed on Windows only.
-# ONLY is one of writing, copies, idle, spelling, updating, replacing.
+# ONLY is one of writing, copies, idle, spelling, updating, installed, replacing.
 ONLY=spelling node web/test/e2e.mjs <scratch>/pd.exe "C:/Program Files/Google/Chrome/Application/chrome.exe" Q
 
 # Before you finish: it has to compile and be clean for all three systems
@@ -61,9 +61,13 @@ All scenarios together take about 70 seconds. `replacing` (updating from the win
 
 The user updates copies in Vault → Update with that zip, so keep `dist/portableDiary-<version>.zip` in place.
 
+`packaging/arch` builds a version from its public GitHub release, tag `v<version>`. Only after that release exists, set `pkgver` there and fill the checksum with `updpkgsums`; until then the checksum is all zeros on purpose. Publishing a release or submitting the package is up to the user.
+
 ## How it fits together
 
 `cmd/portablediary` starts `internal/server` on a random loopback port, and `internal/launch` opens a browser window with a throwaway profile. The program ends when the window closes.
+
+**Where the diary is.** Next to the program, so that the folder can move. A program in a folder `bin` that is not called `portableDiary-…` counts as installed (`launch.Installed`): it uses `~/portableDiary/diary` and does not update itself. A diary that is already next to the program always wins.
 
 **Window and program.** Everything goes through one encrypted channel (`web/channel.js` and `internal/server/channel.go`, which must match), set up with a one-time secret in the address. A feature is a `rpc('name', {…})` in `web/app.js` and a `case "name"` in `internal/server/calls.go`: `call` for what works at any time, `callLocked` before unlocking, `callOpen` after. Settings are fields of `vault.Settings`, checked in `clean()`.
 

@@ -675,7 +675,7 @@ async function vault() {
     !ro && h('section', {}, h('h2', {}, 'Recovery code'), h('p', {}, S.info.recovery ? 'This diary has a recovery code. Making a new one disables the old one.' : 'This diary has no recovery code. If you forget the passphrase, it cannot be opened.'), h('div.narrow', {}, cur2.el), code),
     h('section', {}, h('h2', {}, 'The program'),
       h('p', {}, `This is version ${S.version}. `, newer.found ? `Version ${newer.found} is ready in ${newer.path}.` : 'It never goes online, so it does not look for new versions there.'),
-      newer.can ? update : h('p.dim', {}, 'This copy cannot update itself. Replace its files by hand, but not the folder "diary".')),
+      newer.can ? update : h('p.dim', {}, newer.installed ? 'This copy was installed on this computer. Update it the way you installed it, like your other programs. Your diary stays as it is.' : 'This copy cannot update itself. Replace its files by hand, but not the folder "diary".')),
     h('section', {}, h('h2', {}, 'Where it is'), h('p', {}, S.dir), button('Lock and quit', quit)));
 }
 

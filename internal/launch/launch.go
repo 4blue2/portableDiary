@@ -71,7 +71,7 @@ func Find(prefer string) []Browser {
 			}
 		}
 	default:
-		for _, n := range []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "microsoft-edge-stable", "brave-browser", "vivaldi", "firefox", "firefox-esr", "librewolf"} {
+		for _, n := range []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "microsoft-edge-stable", "brave-browser", "brave", "brave-origin", "vivaldi", "firefox", "firefox-esr", "librewolf"} {
 			if p, err := exec.LookPath(n); err == nil {
 				paths = append(paths, p)
 			}

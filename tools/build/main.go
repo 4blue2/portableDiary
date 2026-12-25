@@ -19,7 +19,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -86,9 +85,7 @@ func main() {
 	write(filepath.Join(app, "Resources", "icon.icns"), asset("icon.icns"), 0o644)
 	write(filepath.Join(root, "start-linux.sh"), lf(asset("start-linux.sh")), 0o755)
 	write(filepath.Join(root, "README.txt"), bytes.ReplaceAll(lf(asset("README.txt")), []byte("\n"), []byte("\r\n")), 0o644)
-	font, err := os.ReadFile(filepath.Join("web", "fonts", "LICENSE.txt"))
-	check(err)
-	write(filepath.Join(root, "bin", "LICENSES.txt"), slices.Concat([]byte(licenses), font, []byte("\n\nEnglish word list of the spell checker\n\n"), []byte(spell.License)), 0o644)
+	write(filepath.Join(root, "bin", "LICENSES.txt"), licenses(), 0o644)
 	check(update.Sign(root, version, key))
 	sums(work, root)
 	pack(root)
@@ -327,32 +324,22 @@ const plist = `<?xml version="1.0" encoding="UTF-8"?>
 </plist>
 `
 
-const licenses = `portableDiary contains:
-
-Go standard library, golang.org/x/crypto, golang.org/x/sys, golang.org/x/text
-Copyright 2009 The Go Authors. All rights reserved.
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-   * Redistributions of source code must retain the above copyright notice,
-     this list of conditions and the following disclaimer.
-   * Redistributions in binary form must reproduce the above copyright notice,
-     this list of conditions and the following disclaimer in the documentation
-     and/or other materials provided with the distribution.
-   * Neither the name of Google LLC nor the names of its contributors may be
-     used to endorse or promote products derived from this software without
-     specific prior written permission.
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
-ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
-ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
-ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
-----------------------------------------------------------------------
-Monaspace Argon font
-
-`
+// licenses is what everything in the program may be used under.
+func licenses() []byte {
+	own, err := os.ReadFile("LICENSE")
+	check(err)
+	font, err := os.ReadFile(filepath.Join("web", "fonts", "LICENSE.txt"))
+	check(err)
+	var b bytes.Buffer
+	b.WriteString("portableDiary\n\n")
+	b.Write(own)
+	b.WriteString("\nIt contains the following parts.\n")
+	for _, p := range []struct{ name, text string }{
+		{"Go", string(asset("go-license.txt"))},
+		{"Monaspace Argon font", string(font)},
+		{"English word list of the spell checker", spell.License},
+	} {
+		fmt.Fprintf(&b, "\n%s\n%s\n\n%s\n", strings.Repeat("-", 70), p.name, strings.TrimSpace(p.text))
+	}
+	return b.Bytes()
+}

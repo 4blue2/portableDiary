@@ -36,6 +36,35 @@ func TestDataDirIsNextToTheProgram(t *testing.T) {
 	}
 }
 
+// Whoever may write to /usr, such as an administrator, must not get a diary
+// there, and a program in ~/.local/bin must not leave one in ~/.local.
+func TestAnInstalledProgramUsesTheHomeFolder(t *testing.T) {
+	root, home := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "bin"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(root, "bin", "portablediary")
+	if got, err := DataDir(exe, home); err != nil || got != filepath.Join(home, "portableDiary", "diary") {
+		t.Errorf("%q %v", got, err)
+	}
+	// Earlier versions did make one there. It must still open.
+	old := filepath.Join(root, "diary")
+	if err := os.CopyFS(old, os.DirFS(filepath.FromSlash("../vault/testdata/v1.3.0"))); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := DataDir(exe, home); err != nil || got != old {
+		t.Errorf("does not open the diary that is there: %q %v", got, err)
+	}
+	for exe, want := range map[string]bool{
+		"/usr/bin/portablediary": true, "/home/me/.local/bin/portablediary": true, "/media/stick/portableDiary/bin/portableDiary-linux-x64": false,
+		"/media/stick/portableDiary/portableDiary.app/Contents/MacOS/portableDiary": false, "/home/me/portableDiary/portableDiary.exe": false,
+	} {
+		if Installed(filepath.FromSlash(exe)) != want {
+			t.Errorf("%s: installed is not %v", exe, want)
+		}
+	}
+}
+
 func TestFindPutsTheChosenBrowserFirst(t *testing.T) {
 	list := Find("/opt/firefox/firefox")
 	if list[0].Path != "/opt/firefox/firefox" || list[0].kind != firefox || !list[0].Isolated() {

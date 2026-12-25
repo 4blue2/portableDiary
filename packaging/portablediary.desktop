@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=portableDiary
+GenericName=Diary
+Comment=Write an encrypted diary
+Exec=portablediary
+Icon=portablediary
+Terminal=false
+Categories=Office;Calendar;
+Keywords=journal;notes;private;encrypted;

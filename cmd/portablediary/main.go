@@ -70,6 +70,7 @@ func run(data, home, browser, port string, noBrowser, keep bool) (*server.Server
 		return nil, fmt.Errorf("cannot open a local connection: %w", err)
 	}
 	srv.Keep = keep
+	srv.Installed = launch.Installed(exe)
 	// Only a complete program can be updated, not one that was built by hand.
 	if st, err := os.Stat(filepath.Join(home, filepath.FromSlash(update.Main()))); err == nil && st.Mode().IsRegular() && update.Main() != "" {
 		srv.Home = home

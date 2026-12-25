@@ -31,6 +31,8 @@ type Server struct {
 	Home    string // the folder with the program, or empty if it cannot be updated
 	Fresh   bool   // this version has just replaced an older one
 
+	Installed bool // on the system, by a package or by hand, and updated there
+
 	ln    net.Listener
 	files fs.FS
 

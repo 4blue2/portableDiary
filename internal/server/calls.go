@@ -433,7 +433,7 @@ func (s *Server) callOpen(v *vault.Vault, m string, p json.RawMessage) (any, err
 		return v.Settings(), nil
 
 	case "newer": // whether a new version lies where the last one came from
-		out := map[string]any{"version": s.Version, "can": s.Home != "" && !v.ReadOnly()}
+		out := map[string]any{"version": s.Version, "can": s.Home != "" && !v.ReadOnly(), "installed": s.Installed}
 		if p := s.newer(v.Settings().Updates); p != nil {
 			out["found"], out["path"] = p.Version, p.Path
 			p.Close()

@@ -1,7 +1,7 @@
 // End-to-end tests of a finished build in a real Chromium, all at once:
 //   node web/test/e2e.mjs <program> <chromium> [free drive letter, Windows only]
 // In the environment, ONLY=idle runs just that one (writing, copies, idle,
-// spelling, updating, replacing). The last one needs OLD=<folder of a build with an
+// spelling, updating, installed, replacing). The last one needs OLD=<folder of a build with an
 // earlier version> and NEW=<folder of the build to test>, see README.md. SHOW=1 shows the windows; do not use the mouse then, or the diary
 // will not go idle.
 import { spawn, execFileSync } from 'node:child_process';
@@ -24,16 +24,17 @@ function bench(name, PORT) {
   const base = mkdtempSync(join(tmpdir(), 'pd-e2e-')), stick = join(base, 'stick'), temp = join(base, 'temp');
   mkdirSync(stick); mkdirSync(temp);
   const step = (s) => console.log(`ok  ${name}: ${s}`);
+  // The browser keeps the real home folder, because Chrome does not start in an empty one on Windows.
   const wrapper = join(base, win ? 'browser.cmd' : 'browser.sh');
-  writeFileSync(wrapper, win ? `@"${chromium}" %* --remote-debugging-port=${PORT} ${extra}\r\n` : `#!/bin/sh\nexec "${chromium}" "$@" --remote-debugging-port=${PORT} ${extra}\n`);
+  writeFileSync(wrapper, win ? `@set "USERPROFILE=${process.env.USERPROFILE}"\r\n@"${chromium}" %* --remote-debugging-port=${PORT} ${extra}\r\n` : `#!/bin/sh\nexport HOME='${process.env.HOME}'\nexec "${chromium}" "$@" --remote-debugging-port=${PORT} ${extra}\n`);
   chmodSync(wrapper, 0o755);
   const profiles = () => readdirSync(temp).filter((n) => n.startsWith('portableDiary-') && !n.includes('run')).map((n) => join(temp, n));
 
   const running = [];
-  async function open(data, cmd = [program, '--data', data]) {
+  async function open(data, cmd = [program, '--data', data], env = {}) {
     const before = new Set(profiles());
     const t0 = Date.now();
-    const p = spawn(cmd[0], [...cmd.slice(1), '--browser', wrapper], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, TEMP: temp, TMP: temp, TMPDIR: temp } });
+    const p = spawn(cmd[0], [...cmd.slice(1), '--browser', wrapper], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, TEMP: temp, TMP: temp, TMPDIR: temp, ...env } });
     let log = '';
     for (const s of [p.stdout, p.stderr]) s.on('data', (b) => { log += b; });
     const exited = new Promise((r) => p.on('exit', (c) => r(c ?? 'signal')));
@@ -357,6 +358,35 @@ async function updating({ stick, open, step }) {
   step('an older copy pasted over it is noticed, and the newer text is put back');
 }
 
+// A program in a folder such as /usr/bin keeps the diary in the home folder, even
+// if it could write next to itself, and leaves updating to the system.
+async function installed({ base, open, step }) {
+  const exe = join(base, 'bin', win ? 'portablediary.exe' : 'portablediary'), home = join(base, 'home');
+  mkdirSync(join(base, 'bin')); mkdirSync(home); cpSync(program, exe);
+  const start = () => open('', [exe], { HOME: home, USERPROFILE: home });
+  let w = await start();
+  await w.see('NEW DIARY');
+  await w.fill('#p1', PASS); await w.fill('#p2', PASS);
+  await w.click('Create my diary');
+  await until('recovery code', () => w.js(`!!document.querySelector('.code')`));
+  const rec = await w.js(`document.querySelector('.code').innerText`);
+  await w.fill('#typed', rec.slice(-4)); await w.click('Continue');
+  await w.see('INSERT TIME');
+  await w.type('Written in an installed copy.');
+  await w.saved(); await w.close();
+  assert.ok(existsSync(join(home, 'portableDiary', 'diary')), 'the diary is in the home folder');
+  assert.ok(!existsSync(join(base, 'diary')), 'and not next to the program');
+  step('an installed copy keeps the diary in the home folder');
+
+  w = await start();
+  await w.fill('#pass', PASS); await w.click('Unlock'); await w.see('INSERT TIME');
+  await until('text', async () => (await w.text()) === 'Written in an installed copy.');
+  await w.click('Vault'); await w.see('This copy was installed on this computer');
+  assert.ok(!(await w.js(`[...document.querySelectorAll('button')].some(b=>/^Update/.test(b.textContent))`)));
+  await w.close();
+  step('it finds it again, and leaves updating to the system');
+}
+
 // An installed earlier version replaces itself from its own window.
 async function replacing(b) {
   try { await replace(b); } finally { // the new version is not our child, so end does not know it
@@ -410,7 +440,7 @@ async function replace({ base, open, step }) {
 }
 
 let failed = 0;
-await Promise.all([writing, copies, idle, spelling, updating, ...(process.env.OLD ? [replacing] : [])].map(async (test, i) => {
+await Promise.all([writing, copies, idle, spelling, updating, installed, ...(process.env.OLD ? [replacing] : [])].map(async (test, i) => {
   if (process.env.ONLY && process.env.ONLY !== test.name) return;
   const b = bench(test.name, 9333 + i);
   try { await test(b); } catch (e) { failed++; console.error(`FAILED ${test.name}:`, e); }
