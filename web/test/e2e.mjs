@@ -1,7 +1,7 @@
 // End-to-end tests of a finished build in a real Chromium, all at once:
 //   node web/test/e2e.mjs <program> <chromium> [free drive letter, Windows only]
 // In the environment, ONLY=idle runs just that one (writing, copies, idle,
-// spelling, updating, installed, replacing). The last one needs OLD=<folder of a build with an
+// spelling, updating, installed, moving, replacing). The last one needs OLD=<folder of a build with an
 // earlier version> and NEW=<folder of the build to test>, see README.md. SHOW=1 shows the windows; do not use the mouse then, or the diary
 // will not go idle.
 import { spawn, execFileSync } from 'node:child_process';
@@ -73,6 +73,11 @@ function bench(name, PORT) {
         await until('the old window closes', async () => ws.readyState === WebSocket.CLOSED);
         return attach({ p, exited, before, t0: Date.now(), said });
       },
+      locate: async (path) => { // answers a dialog that asks for a location, once the suggestions are in
+        await until('dialog', () => js(`document.querySelector('dialog #place') && !document.body.innerText.includes('Looking for diaries')`));
+        await js(`(()=>{const i=document.getElementById('place');i.focus();i.select()})()`);
+        await w.type(path); await w.key(...ENTER);
+      },
       profile: () => profiles().filter((d) => !before.has(d)),
     };
     running.push(w);
@@ -93,7 +98,7 @@ function bench(name, PORT) {
   return { base, stick, open, step, end };
 }
 
-const PASS = 'e2e lantern seaside otter';
+const PASS = 'e2e lantern seaside otter', ENTER = ['Enter', 'Enter', 13];
 
 async function writing({ stick, open, step }) {
   const data = join(stick, 'diary');
@@ -182,19 +187,19 @@ async function copies({ base, stick, open, step }) {
   const pickPath = async (p) => { await until('picker', () => w.js(`!!document.querySelector('dialog .list button')`)); await w.fill('dialog input[type=text]', p); await w.click('Choose'); };
   const visible = (q) => w.js(`!!document.querySelector(${JSON.stringify(q)})?.offsetParent`);
   await w.click('Vault'); await w.see('INTEGRITY');
-  await w.click('Export as text files'); await pickPath(out);
-  await until('export dialog', () => visible('dialog input[type=password]'));
-  assert.ok(await visible('dialog input[type=file]'), 'export must ask for the key file');
-  await w.fill('dialog input[type=password]', PASS); await w.choose('dialog input[type=file]', key); await w.click('Export');
-  await w.see('1 day exported');
+  await w.click('Save as text files'); await pickPath(out);
+  await until('dialog', () => visible('dialog input[type=password]'));
+  assert.ok(await visible('dialog input[type=file]'), 'readable copies must ask for the key file');
+  await w.fill('dialog input[type=password]', PASS); await w.choose('dialog input[type=file]', key); await w.click('Save');
+  await w.see('1 day saved as text');
   assert.equal(contains(out, ['Zanzibar was sunny.']).length, 1);
-  step('export asks for the key file and writes the text');
+  step('saving as text asks for the key file and writes the text');
 
-  await w.click('Back up now'); await pickPath(out);
-  await w.see('Backup written and checked');
-  const zip = files(out).find((f) => f.endsWith('.zip'));
-  assert.deepEqual(contains(out, ['Zanzibar']).filter((f) => f === zip), []);
-  step('backup');
+  await w.click('Export'); await w.locate(out);
+  await w.see('1 day exported to');
+  const file = files(out).find((f) => f.endsWith('.diary'));
+  assert.deepEqual(contains(out, ['Zanzibar']).filter((f) => f === file), []);
+  step('export');
 
   const section = (title) => `[...document.querySelectorAll('section')].find(s=>s.querySelector('h2').textContent===${JSON.stringify(title)})`;
   const mark = (title) => w.js(`${section(title)}.id='here'`);
@@ -224,17 +229,81 @@ async function copies({ base, stick, open, step }) {
   await w.close();
   step('the passphrase can be changed and the key file dropped');
 
-  w = await open(join(stick, 'restored'));
+  w = await open(join(stick, 'imported'));
   await w.see('NEW DIARY');
-  await w.click('Restore a backup'); await pickPath(zip);
-  await w.see('The backup was restored');
-  await w.fill('#pass', PASS); await w.choose('input[type=file]', other); await w.click('Unlock');
-  await w.see('That passphrase and key file do not open this diary');
-  await w.choose('input[type=file]', key); await w.click('Unlock');
-  await w.see('INSERT TIME');
+  await w.click('Import'); await w.locate(file);
+  await until('passphrase', () => visible('#ipass'));
+  await w.type(PASS); await w.key(...ENTER);
+  await w.see('also needs its key file');
+  await w.choose('dialog input[type=file]', other); await w.key(...ENTER);
+  await w.see('That passphrase and key file do not open that diary');
+  await w.choose('dialog input[type=file]', key); await w.key(...ENTER);
+  await w.see('Your diary is here now, with 1 day.');
   assert.equal(await w.text(), 'Zanzibar was sunny.');
   await w.close();
-  step('the backup opens with its old passphrase and key file, and not with another file');
+  step('the exported file opens with its old passphrase and key file, and not with another file');
+}
+
+// moving takes a diary from a stick to a laptop and back, with the keyboard alone.
+async function moving({ base, stick, open, step }) {
+  const usb = join(stick, 'portableDiary', 'diary'), laptop = join(base, 'laptop', 'diary'), home = join(base, 'home');
+  mkdirSync(join(home, 'Documents'), { recursive: true });
+  const env = { USERPROFILE: home, HOME: home };
+  const CTRL = { i: ['i', 'KeyI', 73, 2], o: ['o', 'KeyO', 79, 2] }, ESC = ['Escape', 'Escape', 27];
+  const unlock = async (w) => { await w.fill('#pass', PASS); await w.key(...ENTER); await w.see('INSERT TIME'); };
+  const gone = (w) => until('the dialog closes', () => w.js(`!document.querySelector('dialog')`));
+  let w = await open(usb, undefined, env);
+  await w.see('NEW DIARY');
+  await w.js(`document.querySelector('label.check input').click()`);
+  await w.fill('#p1', PASS); await w.fill('#p2', PASS); await w.key(...ENTER);
+  await w.see('INSERT TIME');
+  await w.type('Zanzibar was sunny.'); // not saved yet
+  await w.key(...CTRL.o);
+  await until('a suggestion', () => w.js(`document.getElementById('place')?.value.endsWith('Documents')`));
+  await w.key(...ENTER);
+  await w.see('1 day exported to');
+  await w.type(' And hot.');
+  assert.equal(await w.text(), 'Zanzibar was sunny. And hot.');
+  await w.saved();
+  await w.close();
+  step('Ctrl+O exports, including what was typed a moment ago, and writing goes on');
+
+  w = await open(laptop, undefined, env);
+  await w.see('NEW DIARY');
+  await w.key(...CTRL.i); await w.key(...ESC); await w.key(...CTRL.i); // faster than the window reacts
+  await until('the exported file is found', () => w.js(`document.getElementById('place')?.value.endsWith('.diary')`));
+  await w.locate(join(base, 'nowhere'));
+  await w.see('Nothing was found at that location');
+  await w.locate(stick);
+  await until('passphrase', () => w.js(`document.activeElement.id==='ipass'`));
+  await w.type('not the passphrase'); await w.key(...ENTER);
+  await w.see('That passphrase does not open that diary');
+  await w.type(PASS); await w.key(...ENTER); // the wrong one is selected
+  await w.see('Your diary is here now, with 1 day.');
+  assert.equal(await w.text(), 'Zanzibar was sunny. And hot.');
+  await w.type(' Written on the laptop.'); await w.saved();
+  await w.close();
+  step('Ctrl+I takes the diary over from the stick');
+
+  w = await open(usb, undefined, env);
+  await unlock(w);
+  await w.type(' Written on the stick.');
+  await w.key(...CTRL.i); await w.locate(laptop);
+  await w.see('changed in both, so both texts were kept');
+  const text = await w.text();
+  for (const s of ['Written on the stick.', 'Written on the laptop.']) assert.ok(text.includes(s), text);
+  await w.type(' The end.'); await w.saved(); // must not bring the old text back
+  await gone(w);
+  await w.close();
+  w = await open(laptop, undefined, env);
+  await unlock(w);
+  await w.key(...CTRL.i); await w.locate(stick);
+  await w.see('Imported: 1 day updated.');
+  assert.equal(await w.text(), text + ' The end.');
+  await w.key(...CTRL.i); await w.locate(stick);
+  await w.see('There was nothing new to import.');
+  await w.close();
+  step('both sides come together without the passphrase, and nothing is lost');
 }
 
 async function idle({ stick, open, step }) {
@@ -257,7 +326,7 @@ async function idle({ stick, open, step }) {
 }
 
 async function spelling({ stick, open, step }) {
-  const data = join(stick, 'diary'), F7 = ['F7', 'F7', 118], ENTER = ['Enter', 'Enter', 13], UP = ['ArrowUp', 'ArrowUp', 38];
+  const data = join(stick, 'diary'), F7 = ['F7', 'F7', 118], UP = ['ArrowUp', 'ArrowUp', 38];
   let w = await open(data);
   await w.see('NEW DIARY');
   await w.js(`document.querySelector('label.check input').click()`);
@@ -400,7 +469,6 @@ async function replace({ base, open, step }) {
   cpSync(fileURLToPath(new URL('../../internal/vault/testdata/v1.1.0/', import.meta.url)), data, { recursive: true });
   const cmd = win ? [join(home, 'portableDiary.exe')] : ['sh', join(home, 'start-linux.sh')];
   const unlock = async (w) => { await w.fill('#pass', 'brave new passphrase for tests'); await w.click('Unlock'); await w.see('INSERT TIME'); };
-  const ENTER = ['Enter', 'Enter', 13];
   let w = await open(data, cmd);
   await unlock(w);
   await w.type('Written before the update.'); await w.saved();
@@ -410,8 +478,8 @@ async function replace({ base, open, step }) {
   await w.click('Vault'); await w.see('THE PROGRAM');
   const dialog = async (path) => {
     await w.js(`[...document.querySelectorAll('button')].find(b=>/^Update/.test(b.textContent)).click()`);
-    await until('dialog', () => w.js(`document.activeElement?.id==='newpath'`));
-    await w.js(`document.getElementById('newpath').value=''`);
+    await until('dialog', () => w.js(`document.activeElement?.id==='place'`));
+    await w.js(`document.getElementById('place').value=''`);
     await w.type(path); await w.key(...ENTER);
   };
   await dialog(broken);
@@ -440,7 +508,7 @@ async function replace({ base, open, step }) {
 }
 
 let failed = 0;
-await Promise.all([writing, copies, idle, spelling, updating, installed, ...(process.env.OLD ? [replacing] : [])].map(async (test, i) => {
+await Promise.all([writing, copies, idle, spelling, updating, installed, moving, ...(process.env.OLD ? [replacing] : [])].map(async (test, i) => {
   if (process.env.ONLY && process.env.ONLY !== test.name) return;
   const b = bench(test.name, 9333 + i);
   try { await test(b); } catch (e) { failed++; console.error(`FAILED ${test.name}:`, e); }

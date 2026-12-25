@@ -12,8 +12,13 @@ It opens in a private window of its own and deletes its temporary files when
 you close it.
 
 Your diary is the folder called "diary", which appears the first time you use
-it. It is encrypted. To move or copy the diary, take the whole portableDiary
-folder.
+it. It is encrypted.
+
+To take your diary to another computer that has portableDiary, connect the stick
+there, start the program on that computer, choose "Import" (Ctrl+I) and enter where
+the stick is. If you already write there, too, the days of both come together and
+nothing is lost. Without the stick, choose "Export" (Ctrl+O), which puts the whole
+diary into one encrypted file, and import that file on the other computer.
 
 To update the program, open Vault, choose "Update", and paste the path of the zip
 file with the new version. Your diary is not changed.
@@ -25,7 +30,8 @@ the diary with it.
 
 Before you unplug the stick, lock the diary and close the window.
 
-Keep a backup: open Vault, then "Back up now". A stick can break or get lost.
+Keep a backup: choose "Export" from time to time, and keep the file somewhere
+else. A stick can break or get lost.
 
 Windows or macOS may warn you the first time, because the program does not
 carry a paid certificate.

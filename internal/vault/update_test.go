@@ -163,14 +163,16 @@ func TestOlderCopyPastedOver(t *testing.T) {
 			put(t, v, "2026-01-01", "First day, second text.")
 			put(t, v, "2026-02-03", "written by both")
 			if how == "backup" {
-				name, err := v.Backup(old)
+				name, _, err := v.Export(old)
 				if err != nil {
 					t.Fatal(err)
 				}
 				to := t.TempDir()
-				if err := Restore(name, to); err != nil {
+				w, _, err := ImportNew(to, Source{Path: name, File: true}, cred(p))
+				if err != nil {
 					t.Fatal(err)
 				}
+				w.Close()
 				old = to
 			}
 			v.Close()

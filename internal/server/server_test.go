@@ -226,7 +226,7 @@ func TestDiaryLife(t *testing.T) {
 		t.Fatalf("list while live: %s", raw)
 	}
 	// Taking over an open diary needs the passphrase.
-	for _, m := range []string{"newcode", "export", "changepass"} {
+	for _, m := range []string{"newcode", "savetext", "changepass"} {
 		if _, e := c.call(m, map[string]any{"secret": []byte("guess"), "path": t.TempDir()}); !strings.Contains(e, "not the current passphrase") {
 			t.Errorf("%s: %q", m, e)
 		}
@@ -311,13 +311,14 @@ func TestBrowse(t *testing.T) {
 	d := t.TempDir()
 	os.Mkdir(filepath.Join(d, "sub"), 0o700)
 	os.WriteFile(filepath.Join(d, "b.zip"), nil, 0o600)
+	os.WriteFile(filepath.Join(d, "c.diary"), nil, 0o600)
 	os.WriteFile(filepath.Join(d, "private.txt"), nil, 0o600)
 	r, err := browse(d, filepath.Join(d, "diary"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	b, _ := json.Marshal(r)
-	if !strings.Contains(string(b), `"dirs":["sub"]`) || !strings.Contains(string(b), `"zips":["b.zip"]`) || strings.Contains(string(b), "private") {
+	if !strings.Contains(string(b), `"dirs":["sub"]`) || !strings.Contains(string(b), `"files":["b.zip","c.diary"]`) || strings.Contains(string(b), "private") {
 		t.Fatal(string(b))
 	}
 }

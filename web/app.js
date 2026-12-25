@@ -160,11 +160,13 @@ function keyFileField(text) {
   };
 }
 
-// working runs a slow action with the button showing progress.
+// working runs a slow action with the button showing progress. A dialog that
+// the button is in stays open until then.
 async function working(btn, label, f) {
-  const old = btn.textContent;
+  const old = btn.textContent, d = btn.closest('dialog');
   btn.disabled = true; btn.textContent = label; btn.classList.add('wait');
-  try { return await f(); } finally { btn.disabled = false; btn.textContent = old; btn.classList.remove('wait'); }
+  if (d) d.busy = true;
+  try { return await f(); } finally { btn.disabled = false; btn.textContent = old; btn.classList.remove('wait'); if (d) d.busy = false; }
 }
 const onEnter = (el, f) => el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); f(); } });
 
@@ -219,14 +221,11 @@ function welcome() {
     await refresh();
     if (r.code) showCode(r.code, enter); else await enter();
   });
-  frame(h('section', {}, h('h2', {}, 'New diary'),
+  frame(h('section', {}, h('h2', {}, 'Bring your diary'),
+    h('p', {}, 'Do you already have one, on a USB stick or in an exported file? Import it, and go on writing here.'), button('Import', importDiary, 'btn', { title: 'Ctrl+I' })),
+  h('section', {}, h('h2', {}, 'New diary'),
     h('p', {}, 'Choose the passphrase that locks your diary. It is never stored anywhere, and nobody can reset it for you.'),
-    h('p.dim', {}, 'The diary will be kept in ', S.dir), form.el),
-  h('section', {}, h('h2', {}, 'Or bring one back'), h('p', {}, 'If you have a backup made by portableDiary, restore it here.'), button('Restore a backup', async () => {
-    const p = await pick({ title: 'Choose a backup file', zip: true });
-    if (!p) return;
-    try { await rpc('restore', { path: p }); await refresh(); unlock('The backup was restored. Open it with the passphrase it was made with.'); } catch (e) { fail(e); }
-  })));
+    h('p.dim', {}, 'The diary will be kept in ', S.dir), form.el));
   form.focus();
 }
 
@@ -505,7 +504,7 @@ async function removeDay(date) {
   clearTimeout(store.timer);
   await store.saving;
   store.dirty = false; store.ed = null; store.failed = '';
-  try { await rpc('delete', { date }); await loadDays(); await write(date); notice('The day was deleted. Copies in earlier backups are not affected.'); } catch (e) { fail(e); }
+  try { await rpc('delete', { date }); await loadDays(); await write(date); notice('The day was deleted. Files you exported earlier are not affected.'); } catch (e) { fail(e); }
 }
 
 // --- days ------------------------------------------------------------------------
@@ -602,34 +601,13 @@ async function vault() {
     const r = await rpc('verify'); S.problems = r.problems; drawProblems();
     if (!r.problems.length) notice(`All ${plural(r.checked, 'day')} are intact and unaltered.`);
   }).catch(fail));
-  const backup = button('Back up now', async () => {
-    const p = await pick({ title: 'Where should the backup go?' });
-    if (p) await working(backup, 'Backing up', async () => notice('Backup written and checked: ' + await rpc('backup', { path: p }))).catch(fail);
-  });
-  const merge = button('Merge another copy', async () => {
-    const p = await pick({ title: 'Choose the other diary folder or a backup file', zip: true });
-    if (!p) return;
-    const pass = secretField('Passphrase of that copy', { id: 'mp' }), kf = keyFileField('Its key file, if it has one');
-    const d = dialog(h('h2', {}, 'Merge'), h('p', {}, p), pass.el, kf.el, h('div.end', {}, button('Cancel', () => d.remove()), (() => {
-      const go = button('Merge', () => working(go, 'Merging', async () => {
-        const r = await rpc('merge', { path: p, kind: 'passphrase', secret: pass.bytes(), keyfile: await kf.digest() });
-        d.remove();
-        const parts = [r.added.length && `${plural(r.added.length, 'day')} added`, r.updated.length && `${plural(r.updated.length, 'day')} updated`, r.combined.length && `${plural(r.combined.length, 'day')} changed in both copies, so both texts were kept (${r.combined.join(', ')})`, r.unreadable && `${plural(r.unreadable, 'file')} could not be read`].filter(Boolean);
-        await loadDays();
-        notice(parts.length ? `Merged: ${parts.join('; ')}.` : 'Both copies already have the same content.');
-      }).catch((e) => { d.remove(); fail(/does not open/.test(e.message) ? new Error('That passphrase does not open the other copy.') : e); }));
-      onEnter(pass.input, () => go.click());
-      return go;
-    })()));
-    pass.input.focus();
-  });
-  const exp = button('Export as text files', async () => {
+  const text = button('Save as text files', async () => {
     const p = await pick({ title: 'Where should the text files go?' });
     if (!p) return;
     const who = proof(), err = h('div', { role: 'alert' });
-    const d = dialog(h('h2', {}, 'Export'), h('div.note.bad', {}, 'The exported files are not encrypted. Anyone who gets hold of them can read them, and deleted files can often be recovered.'), h('p', {}, p), who.el, err,
+    const d = dialog(h('h2', {}, 'Save as text files'), h('div.note.bad', {}, 'These files are not encrypted. Anyone who gets hold of them can read them, and deleted files can often be recovered.'), h('p', {}, p), who.el, err,
       h('div.end', {}, button('Cancel', () => d.remove()), (() => {
-        const go = button('Export', () => working(go, 'Exporting', async () => { const r = await rpc('export', { path: p, ...(await who.cred()) }); d.remove(); notice(`${plural(r.days, 'day')} exported to ${r.path}`); }).catch((e) => { if (e.code) { d.remove(); fail(e); } else err.replaceChildren(h('div.note.bad', {}, cap(e.message))); }));
+        const go = button('Save', () => working(go, 'Saving', async () => { const r = await rpc('savetext', { path: p, ...(await who.cred()) }); d.remove(); notice(`${plural(r.days, 'day')} saved as text in ${r.path}`); }).catch((e) => { if (e.code) { d.remove(); fail(e); } else err.replaceChildren(h('div.note.bad', {}, cap(e.message))); }));
         if (who.input) onEnter(who.input, () => go.click());
         return go;
       })()));
@@ -658,6 +636,10 @@ async function vault() {
   const update = button(newer.found ? 'Update to ' + newer.found : 'Update', () => updating(newer.path));
 
   frame(
+    h('section', {}, h('h2', {}, 'Import and export'),
+      h('p', {}, 'Import brings in a diary from a USB stick, a folder or an exported file. Nothing you have here is lost: where a day was changed in both, both texts are kept.'),
+      h('p', {}, 'Export puts the whole diary into one file, to take it to another computer or to keep as a backup. The file is encrypted and opens with your passphrase.'),
+      h('div.row', {}, !ro && button('Import', importDiary, 'btn', { title: 'Ctrl+I' }), button('Export', exportDiary, 'btn', { title: 'Ctrl+O' }))),
     h('section', {}, h('h2', {}, 'Settings'),
       set('Live encryption', 'Encrypts each sentence as you finish it', select('live', s.live, [[false, 'Off'], [true, 'On']], () => toggleLive())),
       set('Encrypt a sentence', 'With live encryption on', select('lag', s.lag, [[false, 'at its full stop'], [true, 'at the next full stop']], (v) => setSetting({ lag: v === 'true' }))),
@@ -666,12 +648,10 @@ async function vault() {
       set('Theme', '', select('theme', s.theme, THEMES.map((t) => [t, t]), (v) => setSetting({ theme: v }))),
       set('Text size', '', select('size', s.size, [14, 16, 18, 20, 24].map((n) => [n, n + ' px']), (v) => setSetting({ size: +v })))),
     h('section', {}, h('h2', {}, 'My words'), mine),
-    h('section', {}, h('h2', {}, 'Copies'),
-      h('p', {}, 'USB sticks get lost and wear out, so keep a backup elsewhere. A backup is one file and stays encrypted.'), backup,
-      h('h3', {}, 'USB stick and computer'), h('p', {}, 'If you write in two copies, merge them to bring both together. Where a day changed in both, both texts are kept.'), !ro && merge,
-      h('h3', {}, 'Leave'), h('p', {}, 'Your diary is yours. Export it as plain text, one file per day, in folders by year and month.'), exp),
+    h('section', {}, h('h2', {}, 'Readable copy'),
+      h('p', {}, 'Your diary is yours. Save it as plain text, one file per day, in folders by year and month. Other programs can read these files, and so can other people. They cannot be imported again.'), text),
     h('section', {}, h('h2', {}, 'Integrity'), h('p', {}, 'Every file is checked each time you unlock. Damage, tampering, swapped, missing and rolled-back files are all noticed.'), problems, verify),
-    !ro && h('section', { id: 'change' }, h('h2', {}, 'Change passphrase'), h('p', {}, 'This makes new keys and encrypts every entry again. Backups you already have keep their old passphrase.'), h('div.narrow', {}, cur.el), change.el),
+    !ro && h('section', { id: 'change' }, h('h2', {}, 'Change passphrase'), h('p', {}, 'This makes new keys and encrypts every entry again. Files you exported earlier keep their old passphrase.'), h('div.narrow', {}, cur.el), change.el),
     !ro && h('section', {}, h('h2', {}, 'Recovery code'), h('p', {}, S.info.recovery ? 'This diary has a recovery code. Making a new one disables the old one.' : 'This diary has no recovery code. If you forget the passphrase, it cannot be opened.'), h('div.narrow', {}, cur2.el), code),
     h('section', {}, h('h2', {}, 'The program'),
       h('p', {}, `This is version ${S.version}. `, newer.found ? `Version ${newer.found} is ready in ${newer.path}.` : 'It never goes online, so it does not look for new versions there.'),
@@ -679,34 +659,127 @@ async function vault() {
     h('section', {}, h('h2', {}, 'Where it is'), h('p', {}, S.dir), button('Lock and quit', quit)));
 }
 
-// updating asks where the new version is, installs it and starts it.
-function updating(found = '') {
-  const path = h('input', { type: 'text', id: 'newpath', value: found, spellcheck: false, autocomplete: 'off' }), err = h('div', { role: 'alert' });
-  const go = button('Update', () => working(go, 'Updating', async () => {
+// place is a dialog that asks for a location and does something with it.
+function place({ title, label, value = '', about, extra, action, doing, choose, ext, changed, run }) {
+  const path = h('input', { type: 'text', id: 'place', value, spellcheck: false, autocomplete: 'off' }), err = h('div', { role: 'alert' });
+  const set = (p) => { path.value = p; err.replaceChildren(); changed?.(); };
+  const go = button(action, () => go.disabled || working(go, doing, async () => {
     err.replaceChildren();
     if (!path.value.trim()) return path.focus();
-    if (!(await flush())) return;
-    const { version } = await rpc('update', { path: path.value });
-    S.state = 'gone';
-    store.ed = null; store.dirty = false;
-    d.remove();
-    app.replaceChildren(h('section', {}, h('h2', {}, 'Updated'), h('p', {}, `Version ${version} is starting in a new window. You can close this one if it stays open.`)));
-    setTimeout(() => window.close(), 1500);
-  }).catch((e) => { if (e.code) { d.remove(); fail(e); } else { err.replaceChildren(h('div.note.bad', {}, cap(e.message))); path.select(); } }));
-  const look = button('Look for it', async () => { const p = await pick({ title: 'Choose the new version', zip: true }); if (p) { path.value = p; go.focus(); } else path.focus(); });
-  const d = dialog(h('h2', {}, 'Update'),
-    h('div.field', {}, h('label', { htmlFor: 'newpath' }, 'Where is the new version?'), path),
-    h('p.dim', {}, 'Paste the path of the zip file, or of the folder it is in. The program checks that the new version is genuine, locks the diary, and starts again. Your diary is not changed.'),
-    err, h('div.end', {}, button('Cancel', () => d.remove()), look, go));
+    if (await flush()) await run(path.value);
+  }).catch((e) => {
+    if (e.code) { d.remove(); return fail(e); }
+    err.replaceChildren(h('div.note.bad', {}, cap(e.message)));
+    if (e.at) e.at.select(); else path.select();
+  }));
+  const look = button('Look for it', async () => { const p = await pick({ title: choose, ext }); if (p) { set(p); go.focus(); } else path.focus(); });
+  const d = dialog(h('h2', {}, title), h('div.field', {}, h('label', { htmlFor: 'place' }, label), path), extra, about && h('p.dim', {}, about),
+    err, h('div.end', {}, button('Cancel', () => d.busy || d.remove()), look, go));
+  path.addEventListener('input', () => changed?.());
   onEnter(path, () => go.click());
   path.focus(); path.select();
+  // offer fills the location in, unless something was typed meanwhile.
+  return { d, path, go, set, offer: (p) => { if (p && !path.value && d.isConnected) { set(p); if (document.activeElement === path) path.select(); } } };
+}
+
+// importDiary brings in another diary: into an empty program as it is, and into
+// an open diary day by day.
+function importDiary() {
+  if (S.readonly) return notice('This drive is write-protected, so nothing can be imported.', true);
+  const empty = S.state === 'new';
+  const pass = secretField('Its passphrase', { id: 'ipass' }), kf = keyFileField('Its key file');
+  const code = h('input', { type: 'text', id: 'icode', autocomplete: 'off', spellcheck: false, placeholder: 'XXXX-XXXX-XXXX-…' });
+  const codeEl = h('div.field', {}, h('label', { htmlFor: 'icode' }, 'Its recovery code'), code);
+  const swap = button('Use the recovery code instead', () => { recovery = !recovery; draw(); }, 'link');
+  const secrets = h('div'), found = h('div', { ariaLive: 'polite' }, h('p.dim', {}, 'Looking for diaries…'));
+  let need = null, recovery = false;
+  const draw = () => {
+    secrets.replaceChildren(...(!need ? [] : [h('p', {}, empty ? 'Enter the passphrase of that diary. It stays the same here.' : 'That diary has a passphrase of its own. Your diary here keeps the one it has.'),
+      ...(recovery ? [codeEl] : [pass.el, need.file && kf.el]), need.recovery && h('p', {}, swap)].filter(Boolean)));
+    swap.textContent = recovery ? 'Use the passphrase instead' : 'Use the recovery code instead';
+    found.hidden = !!need;
+    if (need) (recovery ? code : pass.input).focus();
+  };
+  const p = place({
+    title: 'Import', label: 'Where is the diary?', action: 'Import', doing: 'Importing', choose: 'Choose a diary folder or an exported file', ext: ['.diary', '.zip'],
+    extra: [found, secrets], changed: () => { if (need) { need = null; pass.input.value = code.value = ''; draw(); } },
+    about: 'Paste the path of an exported file, of a diary folder, or simply of the USB stick. It is only read, and nothing on it changes.',
+    run: async (path) => {
+      const field = recovery ? code : pass.input;
+      if (need && !field.value) return field.focus();
+      const cred = !need ? { kind: 'passphrase', secret: '', keyfile: '' } : recovery ? { kind: 'recovery', secret: b64(enc.encode(code.value)) } : { kind: 'passphrase', secret: pass.bytes(), keyfile: need.file ? await kf.digest() : '' };
+      let r;
+      try { r = await rpc('import', { path, ...cred }); } catch (e) {
+        if (e.code?.startsWith('key')) { need = { file: e.code.includes('file'), recovery: e.code.includes('recovery') }; recovery = false; return draw(); }
+        if (/does not open/.test(e.message)) e.message = recovery ? 'That code does not open that diary.' : need?.file ? 'That passphrase and key file do not open that diary.' : 'That passphrase does not open that diary.';
+        if (need && !e.code) e.at = field;
+        throw e;
+      }
+      p.d.remove();
+      const lost = r.unreadable ? ` ${cap(plural(r.unreadable, 'day'))} could not be read, because the files are damaged.` : '';
+      if (empty) {
+        await refresh();
+        await enter();
+        if (recovery) { await visit('vault'); document.getElementById('change')?.scrollIntoView(); }
+        notice(`Your diary is here now, with ${plural(r.added.length, 'day')}.${lost} ` + (recovery ? 'You used the recovery code, so choose a new passphrase below.' : 'It opens with the same passphrase as before.'), !!lost);
+        return;
+      }
+      if (S.state !== 'open') return;
+      await loadDays();
+      await visit(S.page); // the open page may show a day that has changed
+      const parts = [r.added.length && `${plural(r.added.length, 'day')} added`, r.updated.length && `${plural(r.updated.length, 'day')} updated`, r.combined.length && `${plural(r.combined.length, 'day')} changed in both, so both texts were kept (${r.combined.join(', ')})`].filter(Boolean);
+      notice((parts.length ? `Imported: ${parts.join('; ')}.` : 'There was nothing new to import.') + lost, !!lost);
+    },
+  });
+  for (const i of [pass.input, code]) onEnter(i, () => p.go.click());
+  rpc('sources').then((list) => {
+    const rows = h('div.list.short', {}, list.map((f) => button(`${f.path}  ·  ${new Date(f.changed * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`, () => { p.set(f.path); p.go.focus(); }, '')));
+    arrows(rows, p.path);
+    found.replaceChildren(...(list.length ? [h('p.dim', {}, 'Found here, the latest first:'), rows] : [h('p.dim', {}, 'No other diary was found in the usual places.')]));
+    if (list.length) p.offer(list[0].path);
+  }).catch(() => found.replaceChildren());
+}
+
+// exportDiary writes the whole diary into one encrypted file.
+function exportDiary() {
+  const quick = h('div.row');
+  const p = place({
+    title: 'Export', label: 'Where should the file go?', action: 'Export', doing: 'Exporting', choose: 'Where should the file go?', extra: quick,
+    about: 'Choose a folder or a USB stick. The file is encrypted and opens with your passphrase. On the other computer, start portableDiary and choose Import.',
+    run: async (path) => {
+      const r = await rpc('export', { path });
+      p.d.remove();
+      S.settings = (await rpc('status')).settings || S.settings; // it remembers the location
+      notice(`${cap(plural(r.days, 'day'))} exported to ${r.path}. The file was checked and is complete.` + (r.lost ? ` But ${plural(r.lost, 'day')} could not be read from the drive and ${r.lost === 1 ? 'is' : 'are'} missing.` : ''), !!r.lost);
+    },
+  });
+  rpc('exportto').then((r) => {
+    quick.replaceChildren(...r.places.map((x) => button(x.name, () => { p.set(x.path); p.go.focus(); }, 'btn small')));
+    p.offer(r.to);
+  }).catch(() => {});
+}
+
+// updating asks where the new version is, installs it and starts it.
+function updating(found = '') {
+  const p = place({
+    title: 'Update', label: 'Where is the new version?', value: found, action: 'Update', doing: 'Updating', choose: 'Choose the new version', ext: ['.zip'],
+    about: 'Paste the path of the zip file, or of the folder it is in. The program checks that the new version is genuine, locks the diary, and starts again. Your diary is not changed.',
+    run: async (path) => {
+      const { version } = await rpc('update', { path });
+      S.state = 'gone';
+      store.ed = null; store.dirty = false;
+      p.d.remove();
+      app.replaceChildren(h('section', {}, h('h2', {}, 'Updated'), h('p', {}, `Version ${version} is starting in a new window. You can close this one if it stays open.`)));
+      setTimeout(() => window.close(), 1500);
+    },
+  });
 }
 
 async function quit() { if (await flush()) try { await rpc('quit'); } catch { ended(); } }
 
 function help() {
   const k = (keys, text) => h('div.set', {}, h('span', {}, text), h('span', {}, keys.split(' ').map((x) => [h('kbd', {}, x), ' '])));
-  frame(h('section', {}, h('h2', {}, 'Keys'), k('Ctrl E', 'Live encryption on or off'), k('Ctrl L', 'Lock now'), k('Ctrl F', 'Search'), k('Ctrl D', 'Days'), k('Ctrl S', 'Save now (it also saves by itself)'), k('F5', 'Insert the time'), k('Alt ←', 'Previous day'), k('Alt →', 'Next day'), k('F2', 'Open the encrypted sentence at the cursor'), k('F7', 'Correct the nearest misspelled word before the cursor'), k('Shift F7', 'The same, after the cursor')),
+  frame(h('section', {}, h('h2', {}, 'Keys'), k('Ctrl E', 'Live encryption on or off'), k('Ctrl L', 'Lock now'), k('Ctrl F', 'Search'), k('Ctrl D', 'Days'), k('Ctrl S', 'Save now (it also saves by itself)'), k('Ctrl I', 'Import a diary'), k('Ctrl O', 'Export the diary'), k('F5', 'Insert the time'), k('Alt ←', 'Previous day'), k('Alt →', 'Next day'), k('F2', 'Open the encrypted sentence at the cursor'), k('F7', 'Correct the nearest misspelled word before the cursor'), k('Shift F7', 'The same, after the cursor')),
     h('section', {}, h('h2', {}, 'Live encryption'), h('ul.dots', {},
       h('li', {}, 'When you type the full stop, the sentence is encrypted and only its ciphertext stays on the screen. A question mark, an exclamation mark or a new line works too.'),
       h('li', {}, 'Backspace over the full stop to get the sentence back and correct it.'),
@@ -721,6 +794,12 @@ function help() {
     h('section', {}, h('h2', {}, 'Searching'), h('ul.dots', {},
       h('li', {}, 'All words must appear. Put a phrase in "quotes", and a minus before a word to exclude it. Capitals and accents do not matter.'),
       h('li', {}, 'Dates can be 2026, 2026-07, 24/12/2026, dec 2026, yesterday, last month, or a range like 2026-01..2026-03.'))),
+    h('section', {}, h('h2', {}, 'USB stick and computer'), h('ul.dots', {},
+      h('li', {}, 'To take your diary to another computer, connect the stick there, start portableDiary, choose Import and enter where the stick is. A diary on a connected stick is usually found by itself.'),
+      h('li', {}, 'Without the stick, choose Export here, carry the file over, and import it there.'),
+      h('li', {}, 'You can go on writing in both places. Import again, in either direction, to bring them together. Days that are only on one side are added, and later changes are taken over. If a day was changed on both sides, both texts are kept.'),
+      h('li', {}, 'An import never deletes anything. A day that you deleted on one side has to be deleted on the other side, too.'),
+      h('li', {}, 'The versions of the program do not have to be the same. If a diary comes from a version that is too new, the program says so and changes nothing.'))),
     h('section', {}, h('h2', {}, 'Updating the program'), h('ul.dots', {},
       h('li', {}, 'Your diary is the folder called "diary". A new version of the program does not contain one, so it cannot overwrite yours.'),
       h('li', {}, 'Open the Vault, choose Update, and paste the path of the zip file or of the folder it is in. If a new version lies where the last one came from, next to the program or in your downloads, it is found by itself.'),
@@ -736,8 +815,20 @@ function help() {
 // --- dialogs -------------------------------------------------------------------------
 
 function dialog(...content) {
+  const was = document.activeElement, at = was?.selectionStart != null && [was.selectionStart, was.selectionEnd];
   const d = h('dialog', {}, ...content);
-  d.addEventListener('close', () => d.remove());
+  d.remove = () => {
+    if (!d.isConnected) return;
+    if (d.open) d.close();
+    HTMLElement.prototype.remove.call(d);
+    // Chrome gives the focus back, but not the cursor, and then typing does nothing.
+    if (!was?.isConnected || ![was, document.body].includes(document.activeElement)) return;
+    was.blur();
+    was.focus({ preventScroll: true });
+    if (at) was.setSelectionRange(...at);
+  };
+  d.addEventListener('cancel', (e) => { e.preventDefault(); if (!d.busy) d.remove(); });
+  d.addEventListener('close', () => { if (d.busy && d.isConnected) d.showModal(); else d.remove(); });
   document.body.append(d);
   d.showModal();
   return d;
@@ -750,8 +841,22 @@ function ask(text, yes, no) {
   });
 }
 
-// pick lets the user choose a folder, or a backup file, on this computer.
-function pick({ title, zip }) {
+// arrows lets the arrow keys move through the buttons of a list, starting from
+// the field above it.
+function arrows(list, from) {
+  const move = (e) => {
+    const by = { ArrowDown: 1, ArrowUp: -1 }[e.key], all = [...list.querySelectorAll('button')];
+    if (!by || !all.length) return;
+    e.preventDefault();
+    const i = all.indexOf(document.activeElement) + by;
+    if (i < 0) from.focus(); else all[Math.min(i, all.length - 1)].focus();
+  };
+  list.addEventListener('keydown', move);
+  from.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown') move(e); });
+}
+
+// pick lets the user choose a folder, or a file with one of the endings, on this computer.
+function pick({ title, ext }) {
   return new Promise((done) => {
     const path = h('input', { type: 'text', ariaLabel: 'Location', spellcheck: false, autocomplete: 'off' });
     const list = h('div.list'), places = h('div.row'), err = h('div.dim', { role: 'alert' });
@@ -763,13 +868,14 @@ function pick({ title, zip }) {
         path.value = r.path; err.textContent = '';
         places.replaceChildren(...r.places.map((x) => button(x.name, () => show(x.path), 'btn small')));
         list.replaceChildren(...[r.parent && button('↑ ..', () => show(r.parent), ''), ...r.dirs.map((n) => button(n + r.sep, () => show(join(n)), '')),
-          ...(zip ? r.zips.map((n) => button(n, (e) => { path.value = join(n); list.querySelectorAll('.on').forEach((x) => x.classList.remove('on')); e.currentTarget.classList.add('on'); }, '')) : [])].filter(Boolean));
+          ...(ext ? r.files.filter((n) => ext.some((x) => n.toLowerCase().endsWith(x))).map((n) => button(n, (e) => { path.value = join(n); list.querySelectorAll('.on').forEach((x) => x.classList.remove('on')); e.currentTarget.classList.add('on'); }, '')) : [])].filter(Boolean));
         list.scrollTop = 0;
       } catch (e) { if (e.code) { d.remove(); fail(e); } else err.textContent = e.message; }
     };
     const d = dialog(h('h2', {}, title), places, h('div.field', {}, path), list, err, h('div.end', {}, button('Cancel', () => finish(null)), button('Choose', () => finish(path.value.trim() || null))));
     d.addEventListener('close', () => done(null));
     onEnter(path, () => show(path.value.trim()));
+    arrows(list, path);
     show('');
   });
 }
@@ -778,13 +884,15 @@ function pick({ title, zip }) {
 
 document.addEventListener('keydown', (e) => {
   const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey, k = e.key.toLowerCase();
-  const open = S.state === 'open' && !S.gate && !document.querySelector('dialog');
+  const free = !S.gate && !document.querySelector('dialog[open]'), open = S.state === 'open' && free;
   const does = (f) => { e.preventDefault(); if (open && !e.repeat) f(); };
   if (e.key === 'F5' || (mod && k === 'r')) return does(() => { if (e.key === 'F5') stampTime(); }); // a reload would lock the diary
   if (mod && k === 'l') { e.preventDefault(); return lockNow(); }
   if (mod && k === 'e') return does(toggleLive);
   if (mod && k === 'f') return does(() => visit('search'));
   if (mod && k === 'd') return does(() => visit('days'));
+  if (mod && k === 'o') return does(exportDiary);
+  if (mod && k === 'i') { e.preventDefault(); if (!e.repeat && free && (open || S.state === 'new')) importDiary(); return; }
   if (mod && (k === 's' || k === 'p')) return does(() => { if (k === 's') save(); });
   if (e.altKey && !e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return does(() => { if (S.page === 'write') visit('write', step(store.date, e.key === 'ArrowLeft' ? -1 : 1)); });
 });

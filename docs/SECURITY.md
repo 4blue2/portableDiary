@@ -27,6 +27,11 @@ considered safe against quantum computers.
 
 If you want a second factor, use a key file and keep it away from the stick.
 
+An exported file is as well protected as the diary itself: it holds the same encrypted
+files. It keeps the passphrase it was made with, so if you change the passphrase because
+somebody knows it, delete the files you exported before. "Save as text files" is the only
+thing that writes readable text.
+
 ## Someone changes files on the stick
 
 Damaged, swapped, deleted or rolled-back files are noticed when you unlock, and

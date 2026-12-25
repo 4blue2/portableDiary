@@ -4,10 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"os"
 	"path/filepath"
-	"runtime"
-	"sort"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -187,6 +184,8 @@ func (s *Server) call(m string, p json.RawMessage) (any, error) {
 			return nil, err
 		}
 		return browse(in.Path, s.Dir)
+	case "sources": // diaries that could be imported
+		return sources(s.Dir), nil
 	}
 	s.mu.Lock()
 	v := s.v
@@ -235,14 +234,18 @@ func (s *Server) callLocked(m string, p json.RawMessage) (any, error) {
 		}
 		s.opened(v, in.Kind == vault.KindRecovery)
 		return true, nil
-	case "restore":
-		in, err := decode[struct {
-			Path string `json:"path"`
-		}](p)
+	case "import":
+		in, from, err := s.importIn(p)
 		if err != nil {
 			return nil, err
 		}
-		return true, vault.Restore(in.Path, s.Dir)
+		defer in.wipe()
+		v, res, err := vault.ImportNew(s.Dir, from, in.get())
+		if err != nil {
+			return nil, needsKey(err)
+		}
+		s.opened(v, in.Kind == vault.KindRecovery)
+		return res, nil
 	}
 	return nil, errLocked
 }
@@ -453,27 +456,41 @@ func (s *Server) callOpen(v *vault.Vault, m string, p json.RawMessage) (any, err
 		n, problems, err := v.Verify()
 		return map[string]any{"checked": n, "problems": problems}, err
 
-	case "backup":
+	case "exportto": // where an exported file could go
+		all := places(s.Dir)[1:]
+		return map[string]any{"to": exportTo(v.Settings().Exports, all), "places": all}, nil
+
+	case "export":
 		in, err := decode[struct {
 			Path string `json:"path"`
 		}](p)
 		if err != nil {
 			return nil, err
 		}
-		return v.Backup(in.Path)
+		to, err := cleanPath(in.Path)
+		if err != nil {
+			return nil, err
+		}
+		file, lost, err := v.Export(to)
+		if err != nil {
+			return nil, err
+		}
+		if set := v.Settings(); !v.ReadOnly() {
+			set.Exports = filepath.Dir(file)
+			_ = v.SetSettings(set)
+		}
+		return map[string]any{"path": file, "days": len(v.List()), "lost": lost}, nil
 
-	case "merge":
-		in, err := decode[struct {
-			credential
-			Path string `json:"path"`
-		}](p)
+	case "import":
+		in, from, err := s.importIn(p)
 		if err != nil {
 			return nil, err
 		}
 		defer in.wipe()
-		return v.Merge(in.Path, in.get())
+		res, err := v.Import(from, in.get())
+		return res, needsKey(err)
 
-	case "export":
+	case "savetext":
 		in, err := decode[struct {
 			credential
 			Path string `json:"path"`
@@ -485,7 +502,11 @@ func (s *Server) callOpen(v *vault.Vault, m string, p json.RawMessage) (any, err
 		if err := s.confirm(v, in.credential, false); err != nil {
 			return nil, err
 		}
-		root, n, err := v.Export(in.Path)
+		to, err := cleanPath(in.Path)
+		if err != nil {
+			return nil, err
+		}
+		root, n, err := v.SaveText(to)
 		return map[string]any{"path": root, "days": n}, err
 
 	case "newcode":
@@ -544,91 +565,4 @@ func (s *Server) confirm(v *vault.Vault, c credential, orRecovery bool) error {
 		return err
 	}
 	return nil
-}
-
-type place struct {
-	Name string `json:"name"`
-	Path string `json:"path"`
-}
-
-// browse lists folders and backup archives for the location picker.
-func browse(p, dataDir string) (any, error) {
-	home, _ := os.UserHomeDir()
-	if p == "" {
-		if p = home; p == "" {
-			p = filepath.Dir(dataDir)
-		}
-	}
-	p, err := filepath.Abs(p)
-	if err != nil {
-		return nil, err
-	}
-	list, err := os.ReadDir(p)
-	if err != nil {
-		return nil, errors.New("that folder cannot be opened")
-	}
-	dirs, zips := []string{}, []string{}
-	for _, d := range list {
-		n := d.Name()
-		if strings.HasPrefix(n, ".") || strings.HasPrefix(n, "$") {
-			continue
-		}
-		isDir := d.IsDir()
-		if d.Type()&os.ModeSymlink != 0 {
-			st, err := os.Stat(filepath.Join(p, n))
-			isDir = err == nil && st.IsDir()
-		}
-		if isDir {
-			dirs = append(dirs, n)
-		} else if strings.HasSuffix(strings.ToLower(n), ".zip") {
-			zips = append(zips, n)
-		}
-	}
-	fold := func(l []string) {
-		sort.Slice(l, func(i, j int) bool { return strings.ToLower(l[i]) < strings.ToLower(l[j]) })
-	}
-	fold(dirs)
-	fold(zips)
-	places := []place{{"This program", filepath.Dir(dataDir)}}
-	for _, n := range []string{"", "Desktop", "Documents", "Downloads"} {
-		if d := filepath.Join(home, n); home != "" && isDir(d) {
-			if n == "" {
-				n = "Home"
-			}
-			places = append(places, place{n, d})
-		}
-	}
-	switch runtime.GOOS {
-	case "windows":
-		for c := 'A'; c <= 'Z'; c++ {
-			if d := string(c) + `:\`; isDir(d) {
-				places = append(places, place{string(c) + ":", d})
-			}
-		}
-	case "darwin":
-		places = append(places, under("/Volumes")...)
-	default:
-		u := os.Getenv("USER")
-		places = append(append(places, under("/media/"+u)...), under("/run/media/"+u)...)
-	}
-	parent := filepath.Dir(p)
-	if parent == p {
-		parent = ""
-	}
-	return map[string]any{"path": p, "parent": parent, "dirs": dirs, "zips": zips, "places": places, "sep": string(filepath.Separator)}, nil
-}
-
-func isDir(p string) bool {
-	st, err := os.Stat(p)
-	return err == nil && st.IsDir()
-}
-
-func under(root string) (out []place) {
-	list, _ := os.ReadDir(root)
-	for _, d := range list {
-		if p := filepath.Join(root, d.Name()); isDir(p) {
-			out = append(out, place{d.Name(), p})
-		}
-	}
-	return out
 }

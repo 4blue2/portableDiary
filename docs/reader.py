@@ -4,10 +4,12 @@
     pip install cryptography argon2-cffi pynacl twofish
     python reader.py path/to/diary > my-diary.txt
 
+The path is a diary folder, or a file made with Export.
+
 This is a way out if the program ever stops working. The output is not
 encrypted, so be careful where you put it.
 """
-import base64, getpass, hashlib, hmac, importlib.util, json, os, struct, sys, types, unicodedata
+import base64, getpass, hashlib, hmac, importlib.util, json, os, struct, sys, types, unicodedata, zipfile
 from pathlib import Path
 
 from argon2.low_level import Type, hash_secret_raw
@@ -68,6 +70,8 @@ def master_key(head, passphrase, keyfile=b""):
 
 def main():
     folder = Path(sys.argv[1])
+    if folder.is_file():
+        folder = zipfile.Path(folder) / "diary"
     head = json.loads((folder / "vault.json").read_text())
     keyfile = b""
     if next(x for x in head["slots"] if x["kind"] == "passphrase")["needs_key_file"]:
@@ -75,9 +79,10 @@ def main():
         keyfile = hashlib.sha512(Path(input()).read_bytes()).digest()
     master = master_key(head, os.environ.get("DIARY_PASSPHRASE") or getpass.getpass("Passphrase: "), keyfile)
     days = []
-    for f in (folder / head["generation"]).glob("?/*.pde"):
+    shards = [d for d in (folder / head["generation"]).iterdir() if d.is_dir()]
+    for f in (f for d in shards for f in d.iterdir() if f.name.endswith(".pde")):
         try:
-            days.append(json.loads(unseal(master, "entry|" + f.stem, f.read_bytes())))
+            days.append(json.loads(unseal(master, "entry|" + f.name[:-4], f.read_bytes())))
         except ValueError as e:
             print(f"{f.name}: {e}", file=sys.stderr)
     for d in sorted(days, key=lambda d: d["d"]):

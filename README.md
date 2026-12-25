@@ -26,10 +26,28 @@ Brave, Chromium, Vivaldi or Firefox. The diary is created next to the program, i
   right-click it for a list of corrections. `F7` goes straight to the last mistake,
   Enter corrects it, and you are back where you were writing. The checker is part
   of the program and works offline, in American and British English.
-- **Vault** has settings, backup, merging a stick with a computer, export to text
-  files, passphrase, recovery code and the integrity check.
+- **Import** (`Ctrl+I`) and **Export** (`Ctrl+O`) take the diary to another computer, see below.
+- **Vault** has import and export, settings, a readable copy as text files, passphrase,
+  recovery code and the integrity check.
 
-Keep a backup somewhere else, and your recovery code on paper.
+Keep an exported file somewhere else as a backup, and your recovery code on paper.
+
+## Take it to another computer
+
+Connect the stick, start portableDiary on that computer, and choose **Import**. Enter
+where the stick is, such as `E:` or `/run/media/me/STICK`, or pick the diary from the list
+of those it found by itself. Then enter the passphrase. If there was no diary yet, this
+one is now there completely, with the same passphrase. If there was one, the days of both
+come together: new days are added, later changes are taken over, and where a day was
+changed on both sides, both texts are kept.
+
+Without the stick, choose **Export**. This writes the whole diary, still encrypted, into one
+file, `portableDiary-<date>-<time>.diary`. Take it along in any way you like, and import it there.
+
+Import again whenever you like, in either direction. Copies of the same diary do not ask
+for the passphrase. An import only reads the other side, and never deletes a day. The
+versions of the program may differ: every version reads the diaries of all earlier ones,
+and if a diary is too new, it says so and changes nothing.
 
 ## Installed on Linux
 
@@ -38,9 +56,8 @@ below. It is then called `portablediary`, keeps the diary in `~/portableDiary/di
 and is updated together with the system instead of in Vault. Updating or removing the
 package never touches the diary.
 
-To work on a diary that is on a stick, start it with
-`portablediary --data <path of the folder "diary">`. To bring both together, use
-**Vault → Merge another copy**.
+To bring in the diary from a stick, choose **Import**. To work directly on the stick
+instead, start it with `portablediary --data <path of the folder "diary">`.
 
 ## Update it
 
@@ -106,7 +123,7 @@ from GitHub, so that version has to be there first, as a public release with the
 | Folder | What is in it |
 | --- | --- |
 | `internal/crypt` | ciphers, key derivation, protected memory |
-| `internal/vault` | files, index, search, backup, merge, passphrase change |
+| `internal/vault` | files, index, search, import, export, passphrase change |
 | `internal/live` | splitting text into sentences |
 | `internal/spell` | spell checker and its word list |
 | `internal/update` | checking and installing a new version |

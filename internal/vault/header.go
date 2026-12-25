@@ -29,7 +29,7 @@ var (
 	ErrNoVault   = errors.New("there is no diary here yet")
 	ErrInUse     = errors.New("this diary is already open in another window")
 	ErrReadOnly  = errors.New("the drive is write-protected, so nothing can be saved")
-	ErrNewFormat = errors.New("this diary was made by a newer version of portableDiary")
+	ErrNewFormat = errors.New("this diary was made by a newer version of portableDiary. Update the program first")
 )
 
 // header is the only unencrypted file. It holds what is needed to turn a

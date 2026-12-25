@@ -2,7 +2,8 @@
 
 This describes the files in enough detail to write an independent reader, so
 the diary stays readable even if this program is long gone.
-[reader.py](reader.py) is such a reader, in about 90 lines of Python.
+[reader.py](reader.py) is such a reader, in about 90 lines of Python. It also reads
+exported files.
 
 ## Files
 
@@ -21,6 +22,18 @@ diary/
 
 Changing the passphrase builds a new generation with a new master key, switches
 `vault.json` over to it, and then deletes the old one.
+
+A folder `.import-…` is an import that was interrupted. It is not part of the
+diary and is deleted the next time.
+
+## Exported files
+
+`portableDiary-<date>-<time>.diary` is a zip archive, not compressed, of the folder
+above: `diary/vault.json` and `diary/e-…/` with `key.json`, `index.pde`, and all days
+with their earlier versions. The files are the same, byte for byte, so it opens with the
+passphrase, key file or recovery code that the diary had at that moment. Spare
+copies and `lock` are left out. Until 1.3 these files were called
+`portableDiary-backup-….zip`. They are the same inside and can still be imported.
 
 ## Building blocks
 

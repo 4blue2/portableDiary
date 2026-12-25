@@ -386,97 +386,6 @@ func TestParseDates(t *testing.T) {
 	}
 }
 
-func TestBackupRestoreMerge(t *testing.T) {
-	t.Parallel()
-	v, dir, _ := create(t)
-	put(t, v, "2026-01-01", "shared")
-	put(t, v, "2026-01-02", "will grow here")
-	put(t, v, "2026-01-03", "will grow there")
-	put(t, v, "2026-01-04", "will conflict")
-	put(t, v, "2026-01-05", "will be deleted here")
-	out := t.TempDir()
-	if _, err := v.Backup(dir); err == nil {
-		t.Fatal("backup into the data folder accepted")
-	}
-	zipped, err := v.Backup(out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Put the backup on "the other computer".
-	dir2 := filepath.Join(t.TempDir(), "diary")
-	if err := Restore(zipped, dir2); err != nil {
-		t.Fatal(err)
-	}
-	if err := Restore(zipped, dir2); err == nil {
-		t.Fatal("restore over an existing diary accepted")
-	}
-	w, err := Unlock(dir2, cred(pass))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer w.Close()
-	time.Sleep(1100 * time.Millisecond) // time stamps have a resolution of 1 s
-	put(t, w, "2026-01-03", "grown there")
-	put(t, w, "2026-01-04", "their version")
-	put(t, w, "2026-01-06", "new there")
-	put(t, v, "2026-01-02", "grown here")
-	put(t, v, "2026-01-04", "my version")
-	v.Delete("2026-01-05")
-	w.Close()
-
-	r, err := v.Merge(dir2, cred(pass))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(r.Added, []string{"2026-01-06"}) || !slices.Equal(r.Updated, []string{"2026-01-03"}) || !slices.Equal(r.Combined, []string{"2026-01-04"}) || r.Same != 3 {
-		t.Fatalf("%+v", r)
-	}
-	if text(t, v, "2026-01-02") != "grown here" || text(t, v, "2026-01-03") != "grown there" || text(t, v, "2026-01-05") != "" {
-		t.Fatal("wrong side won")
-	}
-	if c := text(t, v, "2026-01-04"); !strings.Contains(c, "my version") || !strings.Contains(c, "their version") {
-		t.Fatalf("conflict lost text: %q", c)
-	}
-	// Merging again must change nothing.
-	if r, err = v.Merge(dir2, cred(pass)); err != nil || len(r.Added)+len(r.Updated)+len(r.Combined) != 0 {
-		t.Fatalf("second merge: %+v %v", r, err)
-	}
-	if _, err := v.Merge(dir, cred(pass)); err == nil {
-		t.Fatal("merged with itself")
-	}
-	if r, err = v.Merge(zipped, cred(pass)); err != nil || len(r.Added)+len(r.Updated)+len(r.Combined) != 0 {
-		t.Fatalf("merge from the archive: %+v %v", r, err)
-	}
-}
-
-func TestRestoreIgnoresForeignPaths(t *testing.T) {
-	t.Parallel()
-	base := t.TempDir()
-	evil := filepath.Join(base, "evil.zip")
-	f, _ := os.Create(evil)
-	z := zip.NewWriter(f)
-	for _, n := range []string{"diary/../../pwned", "/abs", "diary/vault.json", "diary/run.exe", `diary\..\x`} {
-		w, _ := z.Create(n)
-		w.Write([]byte("{}"))
-	}
-	z.Close()
-	f.Close()
-	dir := filepath.Join(base, "a", "diary")
-	if err := Restore(evil, dir); err != nil {
-		t.Fatal(err)
-	}
-	var got []string
-	filepath.WalkDir(base, func(p string, d fs.DirEntry, _ error) error {
-		if !d.IsDir() {
-			got = append(got, filepath.Base(p))
-		}
-		return nil
-	})
-	if !slices.Equal(got, []string{"vault.json", "evil.zip"}) {
-		t.Fatalf("unexpected files: %v", got)
-	}
-}
-
 func TestChangePassphrase(t *testing.T) {
 	t.Parallel()
 	v, dir, oldCode := create(t)
@@ -485,7 +394,7 @@ func TestChangePassphrase(t *testing.T) {
 	put(t, v, "2026-01-01", "one more")
 	put(t, v, "2026-01-02", "two")
 	oldGen := v.head.Gen
-	oldBackup, err := v.Backup(t.TempDir())
+	oldBackup, _, err := v.Export(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -574,11 +483,11 @@ func TestNewRecoveryCode(t *testing.T) {
 	reopen(t, w, dir, pass)
 }
 
-func TestExport(t *testing.T) {
+func TestSaveText(t *testing.T) {
 	t.Parallel()
 	v, _, _ := create(t)
 	put(t, v, "2026-12-24", "readable")
-	root, n, err := v.Export(t.TempDir())
+	root, n, err := v.SaveText(t.TempDir())
 	if err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
@@ -704,7 +613,7 @@ func TestOwnDictionary(t *testing.T) {
 	v.Close()
 	o, _, _ := create(t)
 	o.Learn("Aristos", true)
-	if _, err := o.Merge(dir, cred("another long passphrase")); err != nil {
+	if _, err := o.Import(Source{Path: dir}, cred("another long passphrase")); err != nil {
 		t.Fatal(err)
 	}
 	if got := o.Words(); !slices.Equal(got, []string{"Aristos", "Chania", "Xanthippos"}) {

@@ -43,7 +43,7 @@ node --test web/test/editor.test.mjs
 node --test --test-name-pattern='F7' web/test/editor.test.mjs
 
 # End to end, in a real browser. Q is a free drive letter, needed on Windows only.
-# ONLY is one of writing, copies, idle, spelling, updating, installed, replacing.
+# ONLY is one of writing, copies, idle, spelling, updating, installed, moving, replacing.
 ONLY=spelling node web/test/e2e.mjs <scratch>/pd.exe "C:/Program Files/Google/Chrome/Application/chrome.exe" Q
 
 # Before you finish: it has to compile and be clean for all three systems
@@ -77,6 +77,7 @@ The user updates copies in Vault → Update with that zip, so keep `dist/portabl
 - Unlocking returns early and checks the files in the background (`load`). Tests call `v.Wait()`.
 - Never write over a file in place. `writeFile` writes a temporary file and renames it, so that pulling the stick never leaves half a file.
 - Changing the passphrase writes a whole new generation (`e-…`) and then switches over.
+- Import (`transfer.go`, `source.go`) copies the files if there is no diary yet, and merges day by day into an open one. `Locate` accepts whatever a user may enter: a file, a diary folder, the program folder, a whole drive. An exported file (`.diary`) is a zip of the encrypted files.
 - Merging and rescuing newer text after an old copy was pasted over the diary share one set of rules, `weighLocked` and `takeLocked`. A change in one is a change in the other.
 - A new version must open every older diary. New index fields are optional, and a change to the files also goes into `docs/FORMAT.md` and `docs/reader.py`.
 

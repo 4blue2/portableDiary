@@ -72,6 +72,7 @@ input[type="file"]::file-selector-button { border: 2px solid var(--line); backgr
 .meter { height: 8px; border: 2px solid var(--line); margin: 8px 0 4px; }
 .meter i { display: block; height: 100%; background: var(--fg); width: 0; }
 .note { border: 2px solid var(--line); padding: 10px 2ch; margin-bottom: 16px; }
+p, .note { overflow-wrap: anywhere; } /* long paths */
 .note > :last-child { margin-bottom: 0; }
 .note.bad { background: var(--fg); color: var(--bg); }
 .note.bad .link { color: inherit; }
@@ -130,8 +131,9 @@ article mark { background: var(--fg); color: var(--bg); }
 dialog { border: 2px solid var(--line); background: var(--bg); color: var(--fg); width: min(72ch, 100% - 4ch); padding: 24px 3ch; }
 dialog::backdrop { background: color-mix(in srgb, var(--bg) 75%, transparent); }
 dialog .list { border: 2px solid var(--line); height: 260px; overflow: auto; margin-bottom: 16px; }
+dialog .list.short { height: auto; max-height: 160px; }
 dialog .list button { display: block; width: 100%; border: 0; background: none; color: var(--fg); font: inherit; text-align: left; padding: 2px 1ch; cursor: pointer; overflow-wrap: anywhere; }
-dialog .list button:hover, dialog .list button.on { background: var(--fg); color: var(--bg); }
+dialog .list button:hover, dialog .list button.on, dialog .list button:focus-visible { background: var(--fg); color: var(--bg); }
 .end { display: flex; gap: 1ch; justify-content: flex-end; }
 .wait::after { content: "░░░"; animation: work 1s steps(1) infinite; margin-left: 1ch; }
 @keyframes work { 0% { content: "█░░"; } 33% { content: "░█░"; } 66% { content: "░░█"; } }

@@ -42,6 +42,7 @@ type Settings struct {
 	Size     int    `json:"size"`     // text size in px
 	Spell    string `json:"spell"`    // en (American and British), us, uk or off
 	Updates  string `json:"updates"`  // where the last new version of the program was
+	Exports  string `json:"exports"`  // where the diary was exported to last
 }
 
 func defaults() Settings { return Settings{Theme: "contrast", AutoLock: 5, Size: 16, Spell: "en"} }
@@ -59,6 +60,9 @@ func (s Settings) clean() Settings {
 	}
 	if len(s.Updates) > 4096 {
 		s.Updates = ""
+	}
+	if len(s.Exports) > 4096 {
+		s.Exports = ""
 	}
 	switch s.Spell {
 	case "en", "us", "uk", "off":
@@ -123,7 +127,7 @@ type Problem struct {
 }
 
 // store reads one generation of a diary from any file system: a folder, or the
-// inside of a backup archive.
+// inside of an exported file.
 type store struct {
 	fsys   fs.FS
 	head   *header
@@ -387,6 +391,7 @@ func start(dir string, st store) (_ *Vault, err error) {
 
 // tidy finishes or undoes whatever an interrupted earlier run left behind.
 func (v *Vault) tidy() error {
+	sweepImports(v.dir)
 	// Both key file copies should be equal to the one that just worked.
 	for _, name := range []string{headerFile, path.Join(v.head.Gen, headerCopy)} {
 		if h, err := readHeader(v.fsys, name); err != nil || !sameHeader(h, v.head) {
@@ -741,7 +746,7 @@ func (v *Vault) putLocked(date, text string, extraHistory []string, updated int6
 		e.Rev = max(e.Rev, cur.Rev+1)
 		e.Created = cur.Created
 		e.History = cur.History
-		// Copies are made between sessions or by Backup, so those are the
+		// Copies are made between sessions or by Export, so those are the
 		// versions a merge has to recognise. Not every autosave.
 		if !v.stamped[date] {
 			e.History = append([]string{digest(cur.Text)}, cur.History...)
