@@ -275,6 +275,8 @@ async function moving({ base, stick, open, step }) {
   const CTRL = { i: ['i', 'KeyI', 73, 2], o: ['o', 'KeyO', 79, 2] }, ESC = ['Escape', 'Escape', 27], DOWN = ['ArrowDown', 'ArrowDown', 40];
   const unlock = async (w) => { await w.fill('#pass', PASS); await w.key(...ENTER); await w.see('INSERT TIME'); };
   const gone = (w) => until('the dialog closes', () => w.js(`!document.querySelector('dialog')`));
+  // On Windows, the drive of "writing" may hold a newer diary, which is then suggested first.
+  const suggested = () => w.js(`!!document.getElementById('place')?.value && [...document.querySelectorAll('dialog .list button')].some((b) => b.textContent.includes('.diary'))`);
   let w = await open(usb, undefined, env);
   await w.see('NEW DIARY');
   await w.js(`document.querySelector('label.check input').click()`);
@@ -294,7 +296,7 @@ async function moving({ base, stick, open, step }) {
   w = await open(laptop, undefined, env);
   await w.see('NEW DIARY');
   await w.key(...CTRL.i); await w.key(...ESC); await w.key(...CTRL.i); // faster than the window reacts
-  await until('the exported file is found', () => w.js(`document.getElementById('place')?.value.endsWith('.diary')`));
+  await until('the exported file is found', suggested);
   await w.locate(join(base, 'nowhere'));
   await w.see('Nothing was found at that location');
   await w.locate(stick);
@@ -324,7 +326,7 @@ async function moving({ base, stick, open, step }) {
   await w.see('Imported: 1 day updated.');
   assert.equal(await w.text(), text + ' The end.');
   await w.key(...CTRL.i);
-  await until('the exported file is found', () => w.js(`document.getElementById('place')?.value.endsWith('.diary')`));
+  await until('the exported file is found', suggested);
   await w.click('Look for it'); // from there on with the arrow keys: Documents, and the file in it
   const row = (t) => until(t + ' in the list', async () => { await w.key(...DOWN); return w.js(`document.activeElement.closest('.list') && document.activeElement.textContent.includes(${JSON.stringify(t)})`); }, 5000);
   const press = async () => { await w.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }); await w.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); };
@@ -613,6 +615,9 @@ async function replace({ base, open, step }) {
 let failed = 0;
 await Promise.all([writing, copies, idle, spelling, updating, installed, moving, shortcuts, offline, ...(process.env.OLD ? [replacing] : [])].map(async (test, i) => {
   if (process.env.ONLY && process.env.ONLY !== test.name) return;
+  // Too many browsers at once are slow to let go of their files. "idle" takes a
+  // minute anyway, so these begin when most of the others are done.
+  if (!process.env.ONLY && [shortcuts, offline].includes(test)) await sleep(30000);
   const b = bench(test.name, 9333 + i);
   try { await test(b); } catch (e) { failed++; console.error(`FAILED ${test.name}:`, e); }
   await b.end();
