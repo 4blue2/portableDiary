@@ -46,8 +46,11 @@ type Server struct {
 	viaRecovery bool
 	active      time.Time
 	busy        int
+	locks       int    // how many times it was locked
 	why         string // why the diary was locked last
 	updated     bool   // a new version is in place and should be started
+
+	opening sync.Mutex // held while a passphrase is checked, before mu
 
 	connected chan struct{}
 	conOnce   sync.Once
@@ -180,6 +183,11 @@ func (s *Server) request(w http.ResponseWriter, r *http.Request) (*channel, uint
 	s.mu.Lock()
 	ch := s.ch
 	s.mu.Unlock()
+	select {
+	case <-s.done: // no answers from a program that is ending
+		ch = nil
+	default:
+	}
 	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 	if err == nil && ch != nil {
 		if n, plain, err := ch.open(r.URL.Path, b); err == nil {
@@ -241,7 +249,8 @@ func (s *Server) rpc(w http.ResponseWriter, r *http.Request) {
 }
 
 // stream is the life line of the window: it carries events to it, and when it
-// breaks, the window is gone, so the diary is locked and the program ends.
+// breaks and does not come back, the window is gone, so the diary is locked and
+// the program ends.
 func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	ch, _, _ := s.request(w, r)
 	if ch == nil {
@@ -252,13 +261,15 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	s.live = events
 	s.liveN++
 	me := s.liveN
+	// A window that comes back may have missed that the diary was locked.
+	first, _ := json.Marshal(map[string]any{"e": "hello", "open": s.v != nil, "why": s.why})
 	s.mu.Unlock()
 	w.Header().Set("Content-Type", "text/plain")
 	send := func(b []byte) bool {
 		_, err := io.WriteString(w, base64.StdEncoding.EncodeToString(ch.event(b))+"\n")
 		return err == nil && http.NewResponseController(w).Flush() == nil
 	}
-	ok := send([]byte(`{"e":"hello"}`))
+	ok := send(first)
 	for ok {
 		select {
 		case <-r.Context().Done():
@@ -273,7 +284,8 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		s.lock("window closed")
 		return
 	}
-	// Give a reloading window a moment to come back.
+	// Give the window a moment to come back: it may be reloading, or the browser
+	// may have cut the line, as it does to save a page.
 	time.Sleep(4 * time.Second)
 	s.mu.Lock()
 	gone := s.liveN == me
@@ -298,6 +310,7 @@ func (s *Server) lock(why string) {
 	s.mu.Lock()
 	v := s.v
 	s.v = nil
+	s.locks++
 	s.sealer.Destroy()
 	s.sealer = nil
 	s.viaRecovery = false

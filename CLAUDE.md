@@ -43,7 +43,7 @@ node --test web/test/editor.test.mjs
 node --test --test-name-pattern='F7' web/test/editor.test.mjs
 
 # End to end, in a real browser. Q is a free drive letter, needed on Windows only.
-# ONLY is one of writing, copies, idle, spelling, updating, installed, moving, replacing.
+# ONLY is one of writing, copies, idle, spelling, updating, installed, moving, shortcuts, offline, replacing.
 ONLY=spelling node web/test/e2e.mjs <scratch>/pd.exe "C:/Program Files/Google/Chrome/Application/chrome.exe" Q
 
 # Before you finish: it has to compile and be clean for all three systems

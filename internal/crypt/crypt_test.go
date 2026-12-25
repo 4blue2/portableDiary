@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"strings"
 	"testing"
+	"time"
 )
 
 func fastKDF() KDF {
@@ -187,6 +188,26 @@ func TestSecret(t *testing.T) {
 	s.Destroy()
 	if s.Bytes() != nil {
 		t.Fatal("secret still there")
+	}
+}
+
+// Destroying a key gives its memory back, and reading it then ends the program.
+func TestAKeyInUseStaysUntilItIsReturned(t *testing.T) {
+	s, destroyed := NewSecret([]byte("0123456789")), make(chan struct{})
+	ran := s.Use(func(key []byte) {
+		go func() { s.Destroy(); close(destroyed) }()
+		select {
+		case <-destroyed:
+			t.Error("destroyed while in use")
+		case <-time.After(100 * time.Millisecond):
+			if string(key) != "0123456789" {
+				t.Errorf("the key is %q", key)
+			}
+		}
+	})
+	<-destroyed
+	if !ran || s.Use(func([]byte) {}) || (*Secret)(nil).Use(func([]byte) {}) {
+		t.Error("only a key that is there can be used")
 	}
 }
 

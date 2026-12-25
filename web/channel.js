@@ -10,7 +10,7 @@ async function proof(secret, side, ...parts) {
   return new Uint8Array(await crypto.subtle.sign('HMAC', k, join(enc.encode(side), ...parts)));
 }
 
-let keys, counter = 0;
+let keys, counter = 0, heard = 0;
 
 // takeSecret finds the one-time secret: from the address when the program opens
 // this window, or from the session after a reload.
@@ -43,6 +43,8 @@ export async function connect() {
   sessionStorage.setItem('resume', b64(k.slice(96)));
 }
 
+const failure = (text, code) => Object.assign(new Error(text), { code });
+
 async function post(path, text) {
   const n = ++counter;
   const head = new Uint8Array(8);
@@ -52,35 +54,49 @@ async function post(path, text) {
   try {
     res = await fetch(path, { method: 'POST', body: join(head, body) });
   } catch {
-    throw Object.assign(new Error('The program is no longer running.'), { code: 'gone' });
+    throw failure('The program is no longer running.', 'gone');
   }
-  if (!res.ok) throw Object.assign(new Error('The connection to the program was refused.'), { code: 'gone' });
+  if (!res.ok) throw failure('The connection to the program was refused.', 'gone');
   return [res, n];
 }
 
+// alive asks whether the program still answers. A broken connection does not mean
+// that it has ended: to save a page from its menu, the browser cuts them all.
+const alive = () => post('/rpc', '{"m":"status"}').then(() => true, () => false);
+
 export async function rpc(m, p = {}) {
-  const [res, n] = await post('/rpc', JSON.stringify({ m, p }));
-  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce(n) }, keys.in, await res.arrayBuffer());
-  const r = JSON.parse(dec.decode(plain));
-  if (r.err) throw Object.assign(new Error(r.err), { code: r.code });
+  let r;
+  try {
+    const [res, n] = await post('/rpc', JSON.stringify({ m, p }));
+    r = JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce(n) }, keys.in, await res.arrayBuffer())));
+  } catch {
+    throw (await alive()) ? failure('The browser interrupted this. Please try again.', 'cut') : failure('The program is no longer running.', 'gone');
+  }
+  if (r.err) throw failure(r.err, r.code);
   return r.ok;
 }
 
-// listen keeps the life line open. The program ends when it breaks.
+// listen keeps the life line open, and opens it again if only the browser cut it.
+// The program ends when it stays broken.
 export async function listen(onevent) {
-  const [res] = await post('/live', 'live');
-  const reader = res.body.getReader();
-  let buf = '', n = 0;
-  try {
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
-      for (let i; (i = buf.indexOf('\n')) >= 0; buf = buf.slice(i + 1)) {
-        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce(++n) }, keys.events, unb64(buf.slice(0, i)));
-        onevent(JSON.parse(dec.decode(plain)));
+  do {
+    try {
+      const [res] = await post('/live', 'live');
+      const reader = res.body.getReader();
+      for (let buf = ''; ;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        for (let i; (i = buf.indexOf('\n')) >= 0; buf = buf.slice(i + 1)) {
+          const line = unb64(buf.slice(0, i)), n = Number(new DataView(line.buffer).getBigUint64(0));
+          if (n <= heard) throw new Error('an old event'); // recorded, and played again
+          const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce(n) }, keys.events, line.subarray(8));
+          heard = n;
+          onevent(JSON.parse(dec.decode(plain)));
+        }
       }
-    }
-  } catch { /* fall through */ }
+    } catch { /* it broke */ }
+    await new Promise((r) => setTimeout(r, 100));
+  } while (await alive());
   onevent({ e: 'gone' });
 }

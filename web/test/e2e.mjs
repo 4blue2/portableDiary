@@ -1,9 +1,10 @@
 // End-to-end tests of a finished build in a real Chromium, all at once:
 //   node web/test/e2e.mjs <program> <chromium> [free drive letter, Windows only]
 // In the environment, ONLY=idle runs just that one (writing, copies, idle,
-// spelling, updating, installed, moving, replacing). The last one needs OLD=<folder of a build with an
-// earlier version> and NEW=<folder of the build to test>, see README.md. SHOW=1 shows the windows; do not use the mouse then, or the diary
-// will not go idle.
+// spelling, updating, installed, moving, shortcuts, offline, replacing). The
+// last one needs OLD=<folder of a build with an earlier version> and
+// NEW=<folder of the build to test>, see README.md. SHOW=1 shows the windows; do
+// not use the mouse then, or the diary will not go idle.
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readdirSync, readFileSync, rmSync, renameSync, mkdirSync, cpSync, existsSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,7 +27,7 @@ function bench(name, PORT) {
   const step = (s) => console.log(`ok  ${name}: ${s}`);
   // The browser keeps the real home folder, because Chrome does not start in an empty one on Windows.
   const wrapper = join(base, win ? 'browser.cmd' : 'browser.sh');
-  writeFileSync(wrapper, win ? `@set "USERPROFILE=${process.env.USERPROFILE}"\r\n@"${chromium}" %* --remote-debugging-port=${PORT} ${extra}\r\n` : `#!/bin/sh\nexport HOME='${process.env.HOME}'\nexec "${chromium}" "$@" --remote-debugging-port=${PORT} ${extra}\n`);
+  writeFileSync(wrapper, win ? `@set "USERPROFILE=${process.env.USERPROFILE}"\r\n@"${chromium}" %* --remote-debugging-port=${PORT} ${extra} %MORE%\r\n` : `#!/bin/sh\nexport HOME='${process.env.HOME}'\nexec "${chromium}" "$@" --remote-debugging-port=${PORT} ${extra} $MORE\n`);
   chmodSync(wrapper, 0o755);
   const profiles = () => readdirSync(temp).filter((n) => n.startsWith('portableDiary-') && !n.includes('run')).map((n) => join(temp, n));
 
@@ -336,6 +337,78 @@ async function moving({ base, stick, open, step }) {
   step('both sides come together without the passphrase, and nothing is lost');
 }
 
+// shortcuts uses the keys of a Greek and a Russian keyboard, and does what the
+// browser does when a page is saved from its menu: it cuts all connections.
+async function shortcuts({ stick, open, step }) {
+  const data = join(stick, 'diary'), ESC = ['Escape', 'Escape', 27], ctrl = (key, latin) => w.key(key, 'Key' + latin, latin.charCodeAt(0), 2);
+  let w = await open(data);
+  await w.see('NEW DIARY');
+  await w.js(`document.querySelector('label.check input').click()`);
+  await w.fill('#p1', PASS); await w.fill('#p2', PASS); await w.click('Create my diary');
+  await w.see('INSERT TIME');
+  await w.js(`window.leaks=[]; window.addEventListener('keydown',(e)=>{ if (e.ctrlKey && !e.defaultPrevented) leaks.push(e.key); })`);
+  await w.type('Zanzibar was sunny.');
+  await ctrl('σ', 'S'); await w.saved();
+  await ctrl('ε', 'E'); await until('sealed', async () => !(await w.text()).includes('Zanzibar'));
+  await ctrl('у', 'E'); await until('open again', async () => (await w.text()) === 'Zanzibar was sunny.');
+  await ctrl('φ', 'F'); await until('search', () => w.js(`document.activeElement.closest('section')?.querySelector('h2').textContent==='Search'`));
+  await ctrl('δ', 'D'); await until('days', () => w.js(`!!document.querySelector('nav [aria-current=page]')?.textContent.includes('Days')`));
+  await w.click('Write'); await w.see('INSERT TIME');
+  for (const [key, latin] of [['ο', 'O'], ['ι', 'I']]) {
+    await ctrl(key, latin); await until('dialog of ' + key, () => w.js(`!!document.querySelector('dialog #place')`));
+    await w.key(...ESC); await until('it closes', () => w.js(`!document.querySelector('dialog')`));
+  }
+  await ctrl('ρ', 'R'); await ctrl('π', 'P'); await ctrl('ы', 'S');
+  assert.deepEqual(await w.js('leaks'), [], 'keys that the browser acts on, too');
+  await ctrl('д', 'L'); await until('locked', () => w.js(`!!document.getElementById('pass')`));
+  step('every shortcut works on a Greek and a Russian keyboard');
+
+  await w.fill('#pass', PASS); await w.click('Unlock'); await w.see('INSERT TIME');
+  let text = 'Zanzibar was sunny.';
+  for (let i = 0; i < 12; i++) { // at once, and around the moment it is saved
+    await w.type(' ' + i); text += ' ' + i;
+    await w.js(`new Promise((r) => setTimeout(() => { window.stop(); r(); }, ${i && 690 + i * 4}))`);
+  }
+  await w.see('INSERT TIME'); await w.saved();
+  await sleep(5000); // longer than the program waits for a window that is gone
+  assert.equal(await w.text(), text);
+  await ctrl('λ', 'L'); await until('locked', () => w.js(`!!document.getElementById('pass')`)); // the program can still reach the window
+  await w.fill('#pass', PASS); await w.click('Unlock'); await w.see('INSERT TIME');
+  assert.equal(await w.text(), text);
+  step('the window stays, and nothing is lost, when the browser cuts its connections');
+
+  await w.send('Emulation.setDeviceMetricsOverride', { width: 800, height: 450, deviceScaleFactor: 1, mobile: false });
+  const lines = (n) => w.js(`(()=>{const a=document.querySelector('.write textarea'); a.setSelectionRange(a.value.length,a.value.length); document.execCommand('insertText',false,${JSON.stringify('\nA line.'.repeat(80))})})()`).then(() => w.saved());
+  await lines(); await w.click('←'); await until('empty day', async () => (await w.text()) === ''); await lines();
+  await w.click('Help'); await w.see('KEYS'); await w.js('scrollTo(0, 9999)'); assert.ok(await w.js('scrollY') > 300);
+  await w.click('Vault'); await w.see('INTEGRITY'); assert.equal(await w.js('scrollY'), 0);
+  await w.click('Write'); await w.see('INSERT TIME'); await w.js('scrollTo(0, 9999)');
+  await w.key('ArrowLeft', 'ArrowLeft', 37, 1); await w.key('ArrowRight', 'ArrowRight', 39, 1); await w.see('INSERT TIME'); await sleep(300);
+  assert.equal(Math.round(await w.js(`document.querySelector('section').getBoundingClientRect().top`)), 0, 'the date is at the top');
+  await w.send('Emulation.clearDeviceMetricsOverride');
+  step('pages and days open at their top');
+  await w.close();
+}
+
+// offline watches everything that the browser contacts. Browsers do that by
+// themselves when they start, and the diary promises that nobody hears of it.
+async function offline({ base, stick, open, step }) {
+  const log = join(base, 'net.json');
+  const w = await open(join(stick, 'diary'), undefined, { MORE: `--log-net-log=${log}` });
+  await w.see('NEW DIARY');
+  await sleep(15000);
+  await w.close();
+  await until('the log', async () => { JSON.parse(readFileSync(log, 'utf8')); return true; });
+  const { constants, events } = JSON.parse(readFileSync(log, 'utf8'));
+  const type = Object.fromEntries(Object.entries(constants.logEventTypes).map(([k, v]) => [v, k]));
+  const local = events.filter((e) => type[e.type] === 'TCP_CONNECT_ATTEMPT' && e.params?.address?.startsWith('127.0.0.1:'));
+  assert.ok(local.length > 0, 'the log shows connections');
+  // Connections, anything sent without one, and names that are looked up.
+  const out = events.filter((e) => /^(TCP_CONNECT_ATTEMPT|UDP_BYTES_SENT|DNS_TRANSACTION|HOST_RESOLVER_(DNS|SYSTEM)_TASK)$/.test(type[e.type]) && e.params && !local.includes(e));
+  assert.deepEqual([...new Set(out.map((e) => `${type[e.type]} ${JSON.stringify(e.params)}`))].filter((s) => !/ {("net_error":-?\d+,?|"os_error":\d+,?)*}$/.test(s)), [], 'contacted');
+  step(`the browser contacted nobody but the program, in ${local.length} connections`);
+}
+
 async function idle({ stick, open, step }) {
   const w = await open(join(stick, 'diary'));
   await w.see('NEW DIARY');
@@ -538,7 +611,7 @@ async function replace({ base, open, step }) {
 }
 
 let failed = 0;
-await Promise.all([writing, copies, idle, spelling, updating, installed, moving, ...(process.env.OLD ? [replacing] : [])].map(async (test, i) => {
+await Promise.all([writing, copies, idle, spelling, updating, installed, moving, shortcuts, offline, ...(process.env.OLD ? [replacing] : [])].map(async (test, i) => {
   if (process.env.ONLY && process.env.ONLY !== test.name) return;
   const b = bench(test.name, 9333 + i);
   try { await test(b); } catch (e) { failed++; console.error(`FAILED ${test.name}:`, e); }

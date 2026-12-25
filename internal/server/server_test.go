@@ -18,9 +18,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"portablediary/internal/crypt"
+	"portablediary/internal/vault"
 )
 
 // client is what web/channel.js does, in Go.
@@ -28,6 +32,7 @@ type client struct {
 	t        *testing.T
 	url      string
 	out, in  cipher.AEAD
+	events   cipher.AEAD
 	resume   []byte
 	n        uint64
 	lastBody []byte
@@ -70,7 +75,7 @@ func hello(t *testing.T, url string, secret []byte) (*client, int) {
 	shared, _ := own.ECDH(peer)
 	salt := sha256.Sum256(append(bytes.Clone(pub), a.Pub...))
 	k, _ := hkdf.Key(sha256.New, append(shared, secret...), salt[:], "portableDiary/channel", 128)
-	return &client{t: t, url: url, out: gcm(k[:32]), in: gcm(k[32:64]), resume: k[96:]}, 200
+	return &client{t: t, url: url, out: gcm(k[:32]), in: gcm(k[32:64]), events: gcm(k[64:96]), resume: k[96:]}, 200
 }
 
 func (c *client) body(path, msg string) []byte {
@@ -269,6 +274,163 @@ func TestClosingTheWindowEndsTheProgram(t *testing.T) {
 	if s.v != nil {
 		t.Fatal("still open")
 	}
+}
+
+// line opens the life line. cut breaks it, and next waits for an event.
+func (c *client) line() (next func() string, cut func()) {
+	c.t.Helper()
+	ctx, cut := context.WithCancel(context.Background())
+	r, _ := http.NewRequestWithContext(ctx, "POST", c.url+"/live", bytes.NewReader(c.body("/live", "live")))
+	a, err := http.DefaultClient.Do(r)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	lines := bufio.NewReader(a.Body)
+	return func() string {
+		c.t.Helper()
+		s, err := lines.ReadString('\n')
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		b, _ := base64.StdEncoding.DecodeString(strings.TrimSpace(s))
+		plain, err := c.events.Open(nil, nonce(binary.BigEndian.Uint64(b)), b[8:], nil)
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		return string(plain)
+	}, cut
+}
+
+// A browser cuts all connections of a page when it saves it. The window comes
+// back at once, and must learn what it missed.
+func TestTheWindowCanComeBack(t *testing.T) {
+	t.Parallel()
+	s, url, secret := start(t)
+	c, _ := hello(t, url, secret)
+	c.must("create", secretPass)
+	_, cut := c.line()
+	cut()
+	next, cut := c.line()
+	if e := next(); !strings.Contains(e, `"open":true`) {
+		t.Error(e)
+	}
+	cut()
+	c.must("lock", nil)
+	next, cut = c.line()
+	defer cut()
+	if e := next(); !strings.Contains(e, `"open":false`) || !strings.Contains(e, `"why":"you"`) {
+		t.Error("the window does not learn that the diary was locked:", e)
+	}
+	select {
+	case <-s.Done():
+		t.Fatal("the program ended, although the window was there")
+	case <-time.After(5 * time.Second):
+	}
+	s.Quit()
+	r, err := http.Post(url+"/rpc", "", bytes.NewReader(c.body("/rpc", `{"m":"status"}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Body.Close()
+	if r.StatusCode != 403 {
+		t.Error("a program that is ending must not look alive")
+	}
+}
+
+// Locking gives the memory of the key back to the system. A sentence that is
+// being encrypted right then must not reach for it.
+func TestLockingWhileSentencesAreEncrypted(t *testing.T) {
+	s := &Server{}
+	for range 300 {
+		s.mu.Lock()
+		s.sealer = crypt.NewSecret(crypt.Random(crypt.MasterSize))
+		s.mu.Unlock()
+		var wg sync.WaitGroup
+		for range 4 {
+			wg.Go(func() {
+				for {
+					token, err := s.sealText("This is one ordinary sentence.")
+					if err == nil {
+						_, err = s.openText(token)
+					}
+					if err != nil {
+						if err.Error() != errLocked.Error() {
+							t.Error(err)
+						}
+						return
+					}
+				}
+			})
+		}
+		time.Sleep(200 * time.Microsecond)
+		s.lock("you")
+		wg.Wait()
+	}
+}
+
+// The window is reloaded while the passphrase is being checked. The new window
+// has not shown that it knows the passphrase, so for it the diary is locked.
+func TestReloadWhileUnlocking(t *testing.T) { // not parallel: each unlock takes much memory
+	s, url, secret := start(t)
+	c, _ := hello(t, url, secret)
+	c.must("create", secretPass)
+	c.must("lock", nil)
+	first := make(chan string)
+	go func() { _, e := c.call("unlock", secretPass); first <- e }()
+	for busy := 0; busy == 0; time.Sleep(time.Millisecond) {
+		s.mu.Lock()
+		busy = s.busy
+		s.mu.Unlock()
+	}
+	time.Sleep(20 * time.Millisecond)
+	d, code := hello(t, url, c.resume)
+	if code != 200 {
+		t.Fatal(code)
+	}
+	// Even a passphrase that comes before the first one is dealt with is accepted.
+	second := make(chan string)
+	go func() { _, e := d.call("unlock", secretPass); second <- e }()
+	if e := <-first; e != errLocked.Error() {
+		t.Errorf("the old window got the diary: %q", e)
+	}
+	if e := <-second; e != "" {
+		t.Errorf("the new window cannot unlock: %s", e)
+	}
+	d.must("list", nil)
+}
+
+func TestReloadedWindowStaysLocked(t *testing.T) { // not parallel: each unlock takes much memory
+	s, url, secret := start(t)
+	c, _ := hello(t, url, secret)
+	c.must("create", secretPass)
+	c.must("lock", nil)
+	s.mu.Lock()
+	locks := s.locks
+	s.mu.Unlock()
+	v, err := vault.Unlock(s.Dir, vault.Credential{Kind: vault.KindPass, Secret: []byte("a long test passphrase")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, _ := hello(t, url, c.resume)
+	if s.opened(v, false, locks) == nil {
+		t.Error("the diary opened for a window that never sent the passphrase")
+	}
+	if st := string(d.must("status", nil)); !strings.Contains(st, `"state":"locked"`) {
+		t.Error(st)
+	}
+	d.must("unlock", secretPass) // it was closed properly, so this works
+}
+
+// The answer to an unlock can get lost on its way to the window, which then asks again.
+func TestUnlockingTwice(t *testing.T) { // not parallel: each unlock takes much memory
+	_, url, secret := start(t)
+	c, _ := hello(t, url, secret)
+	c.must("create", secretPass)
+	if _, e := c.call("unlock", map[string]any{"kind": "passphrase", "secret": []byte("not the right passphrase")}); !strings.Contains(e, "does not open") {
+		t.Errorf("a wrong passphrase: %q", e)
+	}
+	c.must("unlock", secretPass)
+	c.must("list", nil)
 }
 
 func TestLocksWhenDriveIsPulled(t *testing.T) {

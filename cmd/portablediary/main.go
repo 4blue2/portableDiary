@@ -86,6 +86,9 @@ func serve(srv *server.Server, browser string, noBrowser bool) error {
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	if !signal.Ignored(syscall.SIGHUP) { // as it is under nohup
+		signal.Notify(sig, syscall.SIGHUP) // the terminal it was started from is closed
+	}
 	go func() { <-sig; srv.Quit() }()
 
 	if noBrowser {

@@ -1,5 +1,5 @@
 import { connect, rpc, listen, b64 } from './channel.js';
-import { Editor } from './editor.js';
+import { Editor, letter } from './editor.js';
 import { Spelling, ListView } from './spelling.js';
 
 // --- helpers -----------------------------------------------------------------
@@ -105,8 +105,11 @@ const pages = { write, days, search, vault, help };
 async function visit(page, arg) {
   if (!(await flush())) return;
   store.ed = null;
+  // A page opens at its top. Another day does too, but in a small window it does
+  // not bring back what is above the date.
+  const date = page === S.page && app.querySelector('section'), top = date ? date.getBoundingClientRect().top + scrollY : 0;
+  if (scrollY > top) scrollTo(0, top);
   S.page = page;
-  document.body.scrollTop = 0;
   try { await pages[page](arg); } catch (e) { fail(e); }
 }
 
@@ -889,7 +892,7 @@ function pick({ title, ext }) {
 // --- start ----------------------------------------------------------------------------
 
 document.addEventListener('keydown', (e) => {
-  const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey, k = e.key.toLowerCase();
+  const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey, k = letter(e);
   const free = !S.gate && !document.querySelector('dialog[open]'), open = S.state === 'open' && free;
   const does = (f) => { e.preventDefault(); if (open && !e.repeat) f(); };
   if (e.key === 'F5' || (mod && k === 'r')) return does(() => { if (e.key === 'F5') stampTime(); }); // a reload would lock the diary
@@ -933,7 +936,10 @@ setInterval(() => {
 (async () => {
   try {
     await connect();
-    listen((e) => { if (e.e === 'locked') { S.why = e.why; if (e.why !== 'quit') relock(e.why); } else if (e.e === 'gone' && S.state !== 'gone') ended(); });
+    listen((e) => {
+      if (e.e === 'locked' || (e.e === 'hello' && !e.open && S.state === 'open')) { S.why = e.why; if (e.why !== 'quit') relock(e.why); }
+      else if (e.e === 'gone' && S.state !== 'gone') ended();
+    });
     await refresh();
   } catch (e) {
     app.replaceChildren(h('section', {}, h('h2', {}, 'Cannot connect'), h('div.note.bad', {}, e.message)));

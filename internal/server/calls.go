@@ -52,10 +52,11 @@ func (s *Server) sealText(t string) (string, error) {
 	s.mu.Lock()
 	k := s.sealer
 	s.mu.Unlock()
-	if k.Bytes() == nil {
+	var b []byte
+	var err error
+	if !k.Use(func(key []byte) { b, err = crypt.Seal(key, "live", []byte(t), 32) }) {
 		return "", errLocked
 	}
-	b, err := crypt.Seal(k.Bytes(), "live", []byte(t), 32)
 	return base64.RawStdEncoding.EncodeToString(b), err
 }
 
@@ -63,14 +64,14 @@ func (s *Server) openText(token string) (string, error) {
 	s.mu.Lock()
 	k := s.sealer
 	s.mu.Unlock()
-	if k.Bytes() == nil {
-		return "", errLocked
-	}
 	b, err := base64.RawStdEncoding.DecodeString(token)
 	if err != nil {
 		return "", crypt.ErrOpen
 	}
-	p, err := crypt.Open(k.Bytes(), "live", b)
+	var p []byte
+	if !k.Use(func(key []byte) { p, err = crypt.Open(key, "live", b) }) {
+		return "", errLocked
+	}
 	defer crypt.Wipe(p)
 	return string(p), err
 }
@@ -125,13 +126,22 @@ func disguise(t string) string {
 	return string(r[:n])
 }
 
-func (s *Server) opened(v *vault.Vault, recovery bool) {
+// opened puts a diary in place that was just unlocked. locks is the number of
+// locks before that began: if there was one since, such as for a reload, the
+// window that knew the passphrase is gone, and the diary stays locked.
+func (s *Server) opened(v *vault.Vault, recovery bool, locks int) error {
 	s.mu.Lock()
+	if s.locks != locks {
+		s.mu.Unlock()
+		v.Close()
+		return errLocked
+	}
 	defer s.mu.Unlock()
 	s.v = v
 	s.sealer = crypt.NewSecret(crypt.Random(crypt.MasterSize))
 	s.viaRecovery = recovery
 	s.active = time.Now()
+	return nil
 }
 
 func (s *Server) status() any {
@@ -206,6 +216,18 @@ func (s *Server) call(m string, p json.RawMessage) (any, error) {
 
 func (s *Server) callLocked(m string, p json.RawMessage) (any, error) {
 	switch m {
+	case "create", "unlock", "import":
+	default:
+		return nil, errLocked
+	}
+	// One at a time: the window may have been reloaded while the passphrase was
+	// being checked, and that diary has to be closed again first.
+	s.opening.Lock()
+	defer s.opening.Unlock()
+	s.mu.Lock()
+	locks := s.locks
+	s.mu.Unlock()
+	switch m {
 	case "create":
 		in, err := decode[struct {
 			credential
@@ -220,8 +242,7 @@ func (s *Server) callLocked(m string, p json.RawMessage) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		s.opened(v, false)
-		return map[string]string{"code": code}, nil
+		return map[string]string{"code": code}, s.opened(v, false, locks)
 	case "unlock":
 		in, err := decode[credential](p)
 		if err != nil {
@@ -232,8 +253,7 @@ func (s *Server) callLocked(m string, p json.RawMessage) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		s.opened(v, in.Kind == vault.KindRecovery)
-		return true, nil
+		return true, s.opened(v, in.Kind == vault.KindRecovery, locks)
 	case "import":
 		in, from, err := s.importIn(p)
 		if err != nil {
@@ -244,8 +264,7 @@ func (s *Server) callLocked(m string, p json.RawMessage) (any, error) {
 		if err != nil {
 			return nil, needsKey(err)
 		}
-		s.opened(v, in.Kind == vault.KindRecovery)
-		return res, nil
+		return res, s.opened(v, in.Kind == vault.KindRecovery, locks)
 	}
 	return nil, errLocked
 }
@@ -258,6 +277,14 @@ type dayIn struct {
 
 func (s *Server) callOpen(v *vault.Vault, m string, p json.RawMessage) (any, error) {
 	switch m {
+	case "unlock": // again, because the window never got the answer
+		in, err := decode[credential](p)
+		if err != nil {
+			return nil, err
+		}
+		defer in.wipe()
+		return true, v.CheckCredential(in.get())
+
 	case "list":
 		in, err := decode[dayIn](p)
 		if err != nil {

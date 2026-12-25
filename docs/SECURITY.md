@@ -63,8 +63,12 @@ also does not help if someone replaces the files on the stick directly, see abov
 - The diary opens in a separate browser profile without extensions, in private
   mode. The profile is deleted afterwards. The end-to-end test searches it for
   leftovers of the text.
+- Browsers contact their maker by themselves whenever they start. The window of
+  the diary cannot: everything but this computer is out of its reach. The
+  end-to-end test checks that in Chromium's own log.
 - If only Safari or an unknown browser is available, the diary opens in the
-  normal browser, where extensions may be able to read the page.
+  normal browser, where extensions may be able to read the page, and which goes
+  online as it always does.
 - Passphrase and text are encrypted even between the window and the program, and
   no other program or web site can connect to it.
 - Keys are kept in memory that is not written to the swap file, and wiped on

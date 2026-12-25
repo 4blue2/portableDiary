@@ -120,9 +120,11 @@ func (c *channel) reply(n uint64, plain []byte) []byte {
 	return c.out.Seal(nil, nonce(n), plain, nil)
 }
 
+// event encrypts a message to the window. Its counter is in front, because the
+// window may have missed the one before.
 func (c *channel) event(plain []byte) []byte {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.evtN++
-	return c.events.Seal(nil, nonce(c.evtN), plain, nil)
+	return c.events.Seal(binary.BigEndian.AppendUint64(nil, c.evtN), nonce(c.evtN), plain, nil)
 }

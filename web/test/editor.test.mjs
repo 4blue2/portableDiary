@@ -41,7 +41,7 @@ class Area {
   }
 }
 globalThis.document = { activeElement: null, createElement: () => ({}) };
-const { Editor } = await import('../editor.js');
+const { Editor, letter } = await import('../editor.js');
 
 // Delays are counted in event loop turns, not in milliseconds.
 const turn = () => new Promise((r) => setImmediate(r));
@@ -77,6 +77,28 @@ test('sentence rules match the program', () => {
     for (const s of c.segs) { if (!s.p) want.push([i, i + s.t.length, !!s.s]); i += s.t.length; }
     assert.deepEqual(spans(c.text).map((x) => [x.a, x.b, x.soft]), want, c.name);
   }
+});
+
+test('a shortcut works on the keyboard of any alphabet', () => {
+  for (const [key, code, want] of [
+    ['s', 'KeyS', 's'], ['S', 'KeyS', 's'], ['σ', 'KeyS', 's'], ['Σ', 'KeyS', 's'], ['ы', 'KeyS', 's'], ['ד', 'KeyS', 's'], ['س', 'KeyS', 's'],
+    ['z', 'KeyY', 'z'], ['o', 'KeyS', 'o'], [';', 'KeyQ', ';'], // German, Dvorak and Greek
+    ['é', 'Digit2', 'é'], ['F5', 'F5', 'f5'], ['Enter', 'Enter', 'enter'], ['Dead', 'KeyE', 'dead'],
+  ]) assert.equal(letter({ key, code }), want, `${key} on ${code}`);
+});
+
+test('undo works with a Greek keyboard', async () => {
+  const t = setup({ live: false });
+  t.area.type('One two');
+  await t.settle();
+  t.ed.insert('! ');
+  await t.settle();
+  assert.equal(t.area.value, 'One two! ');
+  const press = (key, code, shiftKey = false) => t.area.fire('keydown', { key, code, ctrlKey: true, shiftKey });
+  assert.ok(!press('ζ', 'KeyZ'), 'the browser must not undo by itself');
+  assert.equal(t.area.value, 'One two');
+  press('Ζ', 'KeyZ', true);
+  assert.equal(t.area.value, 'One two! ');
 });
 
 test('a sentence is sealed at its full stop and opened by backspace', async () => {

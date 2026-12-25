@@ -16,6 +16,10 @@ export function glyphs(token, n) {
   return out;
 }
 
+// letter says which letter is meant by a key pressed with Ctrl. On a keyboard for
+// another alphabet, S gives σ or ы, and then its place on the keyboard counts.
+export const letter = (e) => (/[^\x00-\x7f]/.test(e.key) && /^Key[A-Z]$/.test(e.code) ? e.code[3] : e.key).toLowerCase();
+
 const HISTORY = 200;
 
 export class Editor {
@@ -410,7 +414,7 @@ export class Editor {
   }
 
   keydown(e) {
-    const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+    const mod = e.ctrlKey || e.metaKey, k = letter(e);
     if (mod && !e.altKey && (k === 'z' || k === 'y')) {
       e.preventDefault();
       if (!this.area.readOnly) this.travel(k === 'z' && !e.shiftKey);

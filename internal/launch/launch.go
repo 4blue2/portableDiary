@@ -15,6 +15,11 @@ import (
 
 const tempPrefix = "portableDiary-"
 
+// nowhere is a proxy that does not exist. Every browser contacts its maker by
+// itself when it starts, whatever the other settings say. With this, it reaches
+// nothing but this computer, to which browsers always connect without a proxy.
+const nowhere, nowherePort = "127.0.0.1", "9"
+
 type kind int
 
 const (
@@ -103,7 +108,7 @@ func (b Browser) args(url, profile string) (string, []string) {
 		a := []string{"--app=" + url, "--user-data-dir=" + profile, private, "--window-size=1080,860",
 			"--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync",
 			"--disable-background-networking", "--disable-component-update", "--disable-breakpad",
-			"--disable-domain-reliability", "--disable-client-side-phishing-detection", "--no-pings", "--no-proxy-server",
+			"--disable-domain-reliability", "--disable-client-side-phishing-detection", "--no-pings", "--proxy-server=" + nowhere + ":" + nowherePort,
 			"--disable-features=Translate,MediaRouter,AutofillServerCommunication,OptimizationHints,HighEfficiencyModeAvailable"}
 		if runtime.GOOS == "linux" {
 			a = append(a, "--password-store=basic")
@@ -130,7 +135,16 @@ user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);
 user_pref("termsofuse.bypassNotification", true);
 user_pref("browser.sessionstore.resume_from_crash", false);
 user_pref("layout.spellcheckDefault", 0);
-user_pref("network.proxy.type", 0);
+user_pref("network.proxy.type", 1);
+user_pref("network.proxy.http", "` + nowhere + `");
+user_pref("network.proxy.http_port", ` + nowherePort + `);
+user_pref("network.proxy.ssl", "` + nowhere + `");
+user_pref("network.proxy.ssl_port", ` + nowherePort + `);
+user_pref("network.proxy.failover_direct", false);
+user_pref("network.proxy.allow_bypass", false);
+user_pref("network.connectivity-service.enabled", false);
+user_pref("network.captive-portal-service.enabled", false);
+user_pref("network.trr.mode", 5);
 `
 
 var snapCall = regexp.MustCompile(`/snap/bin/([a-z0-9-]+)`)

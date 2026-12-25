@@ -77,7 +77,7 @@ func TestFindPutsTheChosenBrowserFirst(t *testing.T) {
 
 func TestEveryWindowIsPrivateAndTemporary(t *testing.T) {
 	for exe, want := range map[string][]string{
-		"chrome": {"--incognito", "--user-data-dir=PROFILE", "--disable-extensions"}, "msedge": {"--inprivate", "--user-data-dir=PROFILE"},
+		"chrome": {"--incognito", "--user-data-dir=PROFILE", "--disable-extensions", "--proxy-server=127.0.0.1:9"}, "msedge": {"--inprivate", "--user-data-dir=PROFILE"},
 		"firefox": {"--profile", "PROFILE", "--private-window", "--no-remote"},
 	} {
 		_, args := classify(exe).args("http://127.0.0.1:1/#x", "PROFILE")
