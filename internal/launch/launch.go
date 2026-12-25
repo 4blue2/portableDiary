@@ -126,6 +126,11 @@ func (b Browser) args(url, profile string) (string, []string) {
 	return "xdg-open", []string{url}
 }
 
+// chromiumState is the setting "secure DNS: off". Where the computer uses a well
+// known name service, such as 1.1.1.1, Chromium otherwise looks for an encrypted
+// one of the same provider, and does not send that through the proxy.
+const chromiumState = `{"dns_over_https":{"mode":"off"}}`
+
 const firefoxPrefs = `user_pref("browser.aboutwelcome.enabled", false);
 user_pref("browser.shell.checkDefaultBrowser", false);
 user_pref("browser.startup.homepage_override.mstone", "ignore");
@@ -194,9 +199,11 @@ func (b Browser) Start(url string) (*Window, error) {
 			return nil, err
 		}
 		w.profile = dir
+		name, text := "Local State", chromiumState
 		if b.kind == firefox {
-			_ = os.WriteFile(filepath.Join(dir, "user.js"), []byte(firefoxPrefs), 0o600)
+			name, text = "user.js", firefoxPrefs
 		}
+		_ = os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600)
 	}
 	name, args := b.args(url, w.profile)
 	w.cmd = exec.Command(name, args...)
