@@ -1,0 +1,21 @@
+# What portableDiary needs to be built and tested. tools/box/main.go makes it
+# and uses it; only go.mod and go.sum are sent along.
+FROM docker.io/library/golang:1.26-trixie AS go
+
+FROM docker.io/library/node:22-trixie-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates chromium fonts-dejavu-core \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=go /usr/local/go /usr/local/go
+
+# Not root, because root may write to read-only folders and the tests check those.
+RUN useradd --create-home box && install -d -o box -g box /src /cache
+USER box
+ENV PATH=/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin \
+    CGO_ENABLED=0 GOTOOLCHAIN=local GOPATH=/home/box/go GOCACHE=/cache \
+    CHROMIUM_FLAGS=--no-sandbox
+WORKDIR /src
+
+# The modules are kept in the image, because a box has no network.
+COPY go.mod go.sum ./
+RUN go mod download && rm go.mod go.sum

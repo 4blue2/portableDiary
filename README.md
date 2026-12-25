@@ -109,6 +109,11 @@ node web/test/e2e.mjs dist/portableDiary/portableDiary.exe "C:/Program Files/Goo
 
 The last one drives a finished build in a real browser and takes about 70 seconds. `Q` is a free
 drive letter that it uses as a pretend USB stick; leave it out on Linux.
+
+With [Podman](https://podman.io/), `go run ./tools/box` runs all of them in a container
+that gets a copy of the source and nothing else, so several copies can be tested at
+once. It tests the Linux version. The first time it downloads what it needs.
+
 To include updating from the window, make an earlier version with
 `go run ./tools/build -version 1.2.9 -dist <folder>`, and set `OLD` to that folder and
 `NEW` to `dist`.
@@ -132,6 +137,7 @@ from GitHub, so that version has to be there first, as a public release with the
 | `internal/launch` | finding a browser, deciding where the diary lives |
 | `web` | the interface |
 | `packaging` | recipe and menu entry for Linux packages |
+| `tools/box` | runs the tests in a container |
 | `tools/build` | makes `dist` |
 | `tools/words` | makes the word list |
 
