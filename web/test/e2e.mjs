@@ -508,8 +508,8 @@ async function replace({ base, open, step }) {
   await w.click('Vault'); await w.see('THE PROGRAM');
   const dialog = async (path) => {
     await w.js(`[...document.querySelectorAll('button')].find(b=>/^Update/.test(b.textContent)).click()`);
-    await until('dialog', () => w.js(`document.activeElement?.id==='place'`));
-    await w.js(`document.getElementById('place').value=''`);
+    await until('dialog', () => w.js(`document.activeElement?.matches('dialog input[type=text]')`)); // its id depends on the version
+    await w.js(`document.activeElement.value=''`);
     await w.type(path); await w.key(...ENTER);
   };
   await dialog(broken);

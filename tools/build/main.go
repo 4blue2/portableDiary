@@ -29,7 +29,7 @@ import (
 	"portablediary/internal/update"
 )
 
-const latest = "1.3.0"
+const latest = "1.4.0"
 
 //go:embed assets
 var assets embed.FS
