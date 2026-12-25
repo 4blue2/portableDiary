@@ -1,0 +1,23 @@
+{
+  "format": "portableDiary",
+  "version": 1,
+  "id": "aMnIFDpJ0GvryTBoC3gmSA==",
+  "generation": "e-6iku22mupb",
+  "slots": [
+    {
+      "kind": "passphrase",
+      "needs_key_file": false,
+      "kdf": {
+        "argon2id_time": 1,
+        "argon2id_memory_kib": 8192,
+        "argon2id_lanes": 4,
+        "scrypt_log_n": 12,
+        "scrypt_r": 8,
+        "scrypt_p": 1,
+        "argon2id_salt": "8/ZTi+EO6c7xobLY2jdybsRfM8AhjMSmOqxgqGq/hYU=",
+        "scrypt_salt": "4M8xbaqxHMC970xrK6y9lLAGg3Z/HIRLlpeqz/JeAhc="
+      },
+      "wrapped_key": "UERSMbRG8a8AgtPZiMRZeTMMPbENHLIWToGtt3zlLJvRSwDdDM8EUlkR05Ht/iUmGeCmfOOKm85m333HhDRfJHqQoqKxU2Nseq3WKxClyzaabIxtoaXJaJQ6PFF5rY6oY2txF3O3e5PKjiEXp5HFXNqwUJtSktGu7IE6QBS0pLHri/tJ+4RmQ2BKmDtxCioOpmEsE2P1mswqKRn9IhqxXtGXf6V1pDjziiAM221Up4fDSEwTjMuhzT67h6rsdx0KS0JzFep/GhsT2j8R1bzKCQhNkenIhy/ct8OwW78qsBk8aMriOU/Qc1zL0IzHnAyJNvkfcHutO6oFQxtKEaGUIMjwmEzxj6QS"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+# dist holds the user's real diary
+/dist/
+# no diary belongs in here, wherever a test copy makes one
+diary/
+# signs new versions; keep it private and back it up
+/tools/build/signing.key
+# programs built for testing
+*.exe
+/portablediary
+# working copies and personal settings of Claude Code
+/.claude/worktrees/
+/.claude/settings.local.json

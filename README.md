@@ -1,0 +1,102 @@
+# portableDiary
+
+An encrypted diary in one small program. It runs from a USB stick on Windows,
+Linux and macOS, with nothing to install.
+
+## Use it
+
+Copy the folder `dist/portableDiary` to a USB stick, or anywhere on a computer.
+
+| System | Start |
+| --- | --- |
+| Windows 10 or later | double-click `portableDiary.exe` |
+| Linux (x64, ARM64) | `sh start-linux.sh` |
+| macOS 12 or later | double-click `portableDiary.app` |
+
+It needs a browser on the computer, because that draws its window: Chrome, Edge,
+Brave, Chromium, Vivaldi or Firefox. The diary is created next to the program, in the folder
+`diary`, so the whole folder can move around.
+
+- **Days** shows a calendar per year. Each day is its own page and its own file.
+- **Search** finds words, dates, or both. `"exact phrase"`, `-without`, and dates
+  like `2026`, `2026-07`, `24/12/2026`, `last month` or `2026-01..2026-03` work.
+- **Live encryption** (`Ctrl+E`) encrypts each sentence at its full stop.
+  Backspace over the full stop brings it back.
+- **Spelling** mistakes are underlined. Select the word (Shift and arrow keys) or
+  right-click it for a list of corrections. `F7` goes straight to the last mistake,
+  Enter corrects it, and you are back where you were writing. The checker is part
+  of the program and works offline, in American and British English.
+- **Vault** has settings, backup, merging a stick with a computer, export to text
+  files, passphrase, recovery code and the integrity check.
+
+Keep a backup somewhere else, and your recovery code on paper.
+
+## Update it
+
+The program and the diary are separate. An update replaces the program and never
+the folder `diary`, and every version opens the diaries of all versions before it.
+
+**Vault → Update** asks where the new version is. Paste the path of
+`portableDiary-<version>.zip`, or of the folder it is in, and press Enter. The
+program checks that the version is genuine, installs it for all systems, and starts
+again. It remembers the place, and also looks next to itself and in the downloads,
+so the next version is usually found by itself.
+
+A copy older than 1.3 has no such button. Close the diary and copy what is inside
+the folder in the zip file over the `portableDiary` folder. On a Mac, copy the items
+and not the folder itself, because macOS replaces a whole folder with all that is in it.
+
+If an older copy of the diary is copied over a newer one by accident, the program
+notices when you unlock, and puts the newer text back.
+
+Read [docs/SECURITY.md](docs/SECURITY.md) for what this protects against and what
+it cannot, and [docs/FORMAT.md](docs/FORMAT.md) for the file format.
+[docs/reader.py](docs/reader.py) can read a diary without this program.
+
+## Build it
+
+You need Go 1.26. This makes all versions at once:
+
+```
+go run ./tools/build
+```
+
+The build first opens a diary of every earlier version (`internal/vault/testdata`)
+and stops if one of them does not work. It then replaces the program in
+`dist/portableDiary`, but not a diary in there, and writes the zip for updating.
+
+The first build makes `tools/build/signing.key`. Copies in use only accept updates
+signed with it, so **back it up and keep it private**. If it is lost, they can only be
+updated by copying files. To release a version, raise `latest` in
+`tools/build/main.go` and the numbers in `tools/build/assets/app.rc`.
+
+Tests:
+
+```
+go test ./...
+node --test web/test/editor.test.mjs
+node web/test/e2e.mjs dist/portableDiary/portableDiary.exe "C:/Program Files/Google/Chrome/Application/chrome.exe" Q
+```
+
+The last one drives a finished build in a real browser and takes about 70 seconds. `Q` is a free
+drive letter that it uses as a pretend USB stick; leave it out on Linux.
+To include updating from the window, make an earlier version with
+`go run ./tools/build -version 1.2.9 -dist <folder>`, and set `OLD` to that folder and
+`NEW` to `dist`.
+
+| Folder | What is in it |
+| --- | --- |
+| `internal/crypt` | ciphers, key derivation, protected memory |
+| `internal/vault` | files, index, search, backup, merge, passphrase change |
+| `internal/live` | splitting text into sentences |
+| `internal/spell` | spell checker and its word list |
+| `internal/update` | checking and installing a new version |
+| `internal/server` | encrypted connection between window and program |
+| `internal/launch` | finding a browser, deciding where the diary lives |
+| `web` | the interface |
+| `tools/build` | makes `dist` |
+| `tools/words` | makes the word list |
+
+The font is Monaspace Argon (SIL Open Font License). The word list comes from
+[SCOWL](http://wordlist.aspell.net/), see `internal/spell/LICENSE.txt`. The look is inspired by
+[droo.foo](https://droo.foo/).

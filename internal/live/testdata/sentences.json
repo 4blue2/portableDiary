@@ -1,0 +1,14 @@
+[
+ {"name":"two sentences","text":"One. Two.","segs":[{"t":"One."},{"t":" ","p":true},{"t":"Two."}]},
+ {"name":"unfinished","text":"One. And then","segs":[{"t":"One."},{"t":" ","p":true},{"t":"And then","s":true}]},
+ {"name":"decimals and hosts","text":"Paid 3.14 at droo.foo today.","segs":[{"t":"Paid 3.14 at droo.foo today."}]},
+ {"name":"ellipsis","text":"Hmm... okay.","segs":[{"t":"Hmm..."},{"t":" ","p":true},{"t":"okay."}]},
+ {"name":"quotes","text":"She said \"go.\" I went.","segs":[{"t":"She said \"go.\""},{"t":" ","p":true},{"t":"I went."}]},
+ {"name":"lines","text":"Title\n\nBody!\n- milk\n","segs":[{"t":"Title","s":true},{"t":"\n\n","p":true},{"t":"Body!"},{"t":"\n","p":true},{"t":"- milk","s":true},{"t":"\n","p":true}]},
+ {"name":"only marks","text":"--- ...\n","segs":[{"t":"--- ...\n","p":true}]},
+ {"name":"trailing space","text":"soft end  \nx","segs":[{"t":"soft end","s":true},{"t":"  \n","p":true},{"t":"x","s":true}]},
+ {"name":"greek","text":"Τι κάνεις\u037e Καλά.","segs":[{"t":"Τι κάνεις\u037e"},{"t":" ","p":true},{"t":"Καλά."}]},
+ {"name":"japanese","text":"今日は。元気。","segs":[{"t":"今日は。"},{"t":"元気。"}]},
+ {"name":"emoji","text":"Fun 🎉. Ok?","segs":[{"t":"Fun 🎉."},{"t":" ","p":true},{"t":"Ok?"}]},
+ {"name":"empty","text":"","segs":[]}
+]

@@ -1,0 +1,38 @@
+{
+  "format": "portableDiary",
+  "version": 1,
+  "id": "hh2/SGH2pluPcWCYh4UWpA==",
+  "generation": "e-2nawhhetza",
+  "slots": [
+    {
+      "kind": "passphrase",
+      "needs_key_file": false,
+      "kdf": {
+        "argon2id_time": 1,
+        "argon2id_memory_kib": 8192,
+        "argon2id_lanes": 4,
+        "scrypt_log_n": 12,
+        "scrypt_r": 8,
+        "scrypt_p": 1,
+        "argon2id_salt": "vEoQvK96Wi8B1zbkahcO2R9ArcEtr5nXB8H5kibnp7s=",
+        "scrypt_salt": "fOSRVKgrSoNdUetZEE7oZLFP818n1JWUxXBHq3e+VcU="
+      },
+      "wrapped_key": "UERSMUny8qsP+Lt6emLtlulb6o1mxASwFjD0ijHoAbEj/XG7ozY6fZ8F0U7MfltWy8b3DInFtaVy8H6P4kzTvJDziUaH1jJ0aIpSe6SBycoXkE+cqa7DH3ZVj7XE1/PushWYRyVK3I5Br0MEF3GpXH4G5D5ioLf4Rz8cNm20TM9mUVg41pwJHGvnapWkYMslLFeZKjBzXvtjeCpsE9PrppqmKMzcKu9DxHyQz1C6cVDQMADPy4wNWa0IvvptS9SHf7X8YuV+IswqwfsoPouaTxzyJ9KugYpYVqjwPeR/kL5rSTo94b/TGr+p0MFtGhqyigFzIh/rn5ZhAYsdHCxORVRHrOdRxlYY"
+    },
+    {
+      "kind": "recovery",
+      "needs_key_file": false,
+      "kdf": {
+        "argon2id_time": 1,
+        "argon2id_memory_kib": 8192,
+        "argon2id_lanes": 4,
+        "scrypt_log_n": 12,
+        "scrypt_r": 8,
+        "scrypt_p": 1,
+        "argon2id_salt": "BlRYChgG5ZJgx8nBBdzj5uOJGtfNpKhc+gkmHvytzxA=",
+        "scrypt_salt": "n58+4vlnroasGud7XRdHasiD6DqMkRPg6RiycvJfHFI="
+      },
+      "wrapped_key": "UERSMX9dQV6288LHLWqYfx79ygi1wc/eykS73JZ/Tc0Fy+CNiz/9Oa3yCo6L4KJkDeERlFHM9WjeJa1u3+ao7KILQgkguxFPhy22vVhqhJmRjRB/UDsDJLYNd9yoBxhRA3Mkr/j/Kt1nApv8YhN8vIn6nAg3YabbiSsRfJziNkWZ2N4197qZO6r8hSu/dPScvC14xAU2ZtPmjTqHXIAxXDzv+ULsigFWFKJ2/4ofJmuXEiwY9ReAPmz8rnX2G5IYQr389DZFWGVkB4equodoY8eohBZQ/MD8PgpSncJ1vsHVJDNsipEYdKcsVSyuvadAUKssUi6drx5mgnqJtbySnZPqInfZgOXv"
+    }
+  ]
+}
