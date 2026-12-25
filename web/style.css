@@ -26,7 +26,7 @@ body { margin: 0; }
 .head .key { font-weight: 700; width: 1px; white-space: nowrap; }
 .head .val { width: 1px; white-space: nowrap; text-align: right; }
 .head .dim { color: var(--dim); }
-.tabs { position: absolute; top: 48px; left: calc(100% - 2px); display: grid; gap: 8px; }
+.tabs { position: absolute; top: 48px; right: 0; width: 0; border-right: 2px solid transparent; display: grid; gap: 8px; }
 .tabs button { width: 32px; height: 32px; border: 2px solid var(--line); background: var(--bg); color: var(--fg); font: 700 14px/1 inherit; font-family: inherit; padding: 0; cursor: pointer; }
 .tabs button:hover, .tabs button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
 
@@ -139,7 +139,7 @@ dialog .list button:hover, dialog .list button.on, dialog .list button:focus-vis
 @keyframes work { 0% { content: "█░░"; } 33% { content: "░█░"; } 66% { content: "░░█"; } }
 
 @media (max-width: 920px) {
-  .tabs { position: static; display: flex; margin: -16px 0 16px; justify-content: flex-end; }
+  .tabs { position: static; width: auto; border: 0; display: flex; margin: -16px 0 16px; justify-content: flex-end; }
   .page { width: calc(100% - 2ch); }
 }
 @media (max-width: 620px) {
