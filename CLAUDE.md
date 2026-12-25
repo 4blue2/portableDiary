@@ -19,7 +19,7 @@ portableDiary is an encrypted diary that runs from a USB stick on Windows, Linux
 - Raise the version number only when making a release, not in a branch. Otherwise every branch conflicts there.
 - One release build at a time. A second one deletes the unfinished folders (`dist/.new-*`) of the first.
 - One end-to-end run at a time on this computer, also across worktrees, or different scenarios (`ONLY=`): each scenario has a fixed debugging port, from 9333 up. Only `writing` uses the drive letter.
-- The repository is only on this computer. Do not add a remote or push unless the user asks.
+- `origin` is the private GitHub repository `4blue2/portableDiary`. Push, or change who can see it, only when the user asks. Never add ignored files with `git add -f`: the signing key or the diary would leave this computer.
 
 ## Commands
 
