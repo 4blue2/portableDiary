@@ -18,7 +18,9 @@ portableDiary is an encrypted diary that runs from a USB stick on Windows, Linux
 - A worktree has no `dist` and no `signing.key`, and needs neither: everything except a release works there. Do not copy the key into it.
 - Raise the version number only when making a release, not in a branch. Otherwise every branch conflicts there.
 - One release build at a time. A second one deletes the unfinished folders (`dist/.new-*`) of the first.
-- One end-to-end run at a time on this computer, also across worktrees, or different scenarios (`ONLY=`): each scenario has a fixed debugging port, from 9333 up. Only `writing` uses the drive letter.
+- Test in a box: `go run ./tools/box` runs all tests of your working copy, with changes that are not committed, in a Podman container of its own. It gets the files that git knows or would add and nothing else, so the diary, `dist` and the signing key cannot get in. Never give it a folder of this computer (`--volume`, `--mount`), and never `git add -f` an ignored file, because that would put it in the box.
+- Boxes do not disturb each other. Two full runs at a time are fine; each box may use 3 GB and Podman has 8 for all. If Podman does not answer, run `podman machine start`. Never stop, reset or prune Podman: other projects of the user are in there. Remove only containers called `portablediary-<your worktree>-…`.
+- The box is Linux. What only exists on Windows has to be tested outside, before a merge: `go test ./...` and the end-to-end tests with a drive letter. Do the same for how things look at a certain display scaling. Outside a box, one end-to-end run at a time on this computer, also across worktrees, or different scenarios (`ONLY=`): each scenario has a fixed debugging port, from 9333 up. Only `writing` uses the drive letter.
 - `origin` is the private GitHub repository `4blue2/portableDiary`. Push, or change who can see it, only when the user asks. Never add ignored files with `git add -f`: the signing key or the diary would leave this computer.
 
 ## Commands
@@ -26,6 +28,14 @@ portableDiary is an encrypted diary that runs from a USB stick on Windows, Linux
 Environment variables are written for Bash.
 
 ```bash
+# In a box, from any worktree. What a command changes in there is gone afterwards.
+go run ./tools/box                    # everything: about two minutes
+go run ./tools/box code               # gofmt, vet for all systems, Go and editor tests
+ONLY=spelling go run ./tools/box e2e  # the browser tests, or one scenario of them
+SOAK=30s go run ./tools/box go test -count=1 -run '^TestNothingIsLostByPasting$' ./internal/vault
+
+# The rest runs on this computer itself.
+
 # A program of your own, without touching dist. The interface is embedded, so
 # build again after changing anything in web/.
 go build -o <scratch>/pd.exe ./cmd/portablediary
