@@ -865,14 +865,17 @@ function pick({ title, ext }) {
       try {
         const r = await rpc('browse', { path: p });
         const join = (n) => (r.path.endsWith(r.sep) ? r.path : r.path + r.sep) + n;
+        const inside = list.contains(document.activeElement);
         path.value = r.path; err.textContent = '';
         places.replaceChildren(...r.places.map((x) => button(x.name, () => show(x.path), 'btn small')));
         list.replaceChildren(...[r.parent && button('↑ ..', () => show(r.parent), ''), ...r.dirs.map((n) => button(n + r.sep, () => show(join(n)), '')),
-          ...(ext ? r.files.filter((n) => ext.some((x) => n.toLowerCase().endsWith(x))).map((n) => button(n, (e) => { path.value = join(n); list.querySelectorAll('.on').forEach((x) => x.classList.remove('on')); e.currentTarget.classList.add('on'); }, '')) : [])].filter(Boolean));
+          ...(ext ? r.files.filter((n) => ext.some((x) => n.toLowerCase().endsWith(x))).map((n) => button(n, (e) => { path.value = join(n); list.querySelectorAll('.on').forEach((x) => x.classList.remove('on')); e.currentTarget.classList.add('on'); choose.focus(); }, '')) : [])].filter(Boolean));
         list.scrollTop = 0;
+        if (inside) list.querySelector('button')?.focus();
       } catch (e) { if (e.code) { d.remove(); fail(e); } else err.textContent = e.message; }
     };
-    const d = dialog(h('h2', {}, title), places, h('div.field', {}, path), list, err, h('div.end', {}, button('Cancel', () => finish(null)), button('Choose', () => finish(path.value.trim() || null))));
+    const choose = button('Choose', () => finish(path.value.trim() || null));
+    const d = dialog(h('h2', {}, title), places, h('div.field', {}, path), list, err, h('div.end', {}, button('Cancel', () => finish(null)), choose));
     d.addEventListener('close', () => done(null));
     onEnter(path, () => show(path.value.trim()));
     arrows(list, path);

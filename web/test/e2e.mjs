@@ -249,7 +249,7 @@ async function moving({ base, stick, open, step }) {
   const usb = join(stick, 'portableDiary', 'diary'), laptop = join(base, 'laptop', 'diary'), home = join(base, 'home');
   mkdirSync(join(home, 'Documents'), { recursive: true });
   const env = { USERPROFILE: home, HOME: home };
-  const CTRL = { i: ['i', 'KeyI', 73, 2], o: ['o', 'KeyO', 79, 2] }, ESC = ['Escape', 'Escape', 27];
+  const CTRL = { i: ['i', 'KeyI', 73, 2], o: ['o', 'KeyO', 79, 2] }, ESC = ['Escape', 'Escape', 27], DOWN = ['ArrowDown', 'ArrowDown', 40];
   const unlock = async (w) => { await w.fill('#pass', PASS); await w.key(...ENTER); await w.see('INSERT TIME'); };
   const gone = (w) => until('the dialog closes', () => w.js(`!document.querySelector('dialog')`));
   let w = await open(usb, undefined, env);
@@ -300,7 +300,15 @@ async function moving({ base, stick, open, step }) {
   await w.key(...CTRL.i); await w.locate(stick);
   await w.see('Imported: 1 day updated.');
   assert.equal(await w.text(), text + ' The end.');
-  await w.key(...CTRL.i); await w.locate(stick);
+  await w.key(...CTRL.i);
+  await until('the exported file is found', () => w.js(`document.getElementById('place')?.value.endsWith('.diary')`));
+  await w.click('Look for it'); // from there on with the arrow keys: Documents, and the file in it
+  const row = (t) => until(t + ' in the list', async () => { await w.key(...DOWN); return w.js(`document.activeElement.closest('.list') && document.activeElement.textContent.includes(${JSON.stringify(t)})`); }, 5000);
+  const press = async () => { await w.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }); await w.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); };
+  await row('Documents'); await press();
+  await row('.diary'); await press(); await press();
+  await until('the picker closes', () => w.js(`document.querySelectorAll('dialog').length===1 && document.getElementById('place').value.endsWith('.diary')`));
+  await press(); // the cursor is on Import now
   await w.see('There was nothing new to import.');
   await w.close();
   step('both sides come together without the passphrase, and nothing is lost');
