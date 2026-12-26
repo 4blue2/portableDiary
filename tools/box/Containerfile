@@ -1,6 +1,6 @@
 # What portableDiary needs to be built and tested. tools/box/main.go makes it
 # and uses it; only go.mod and go.sum are sent along.
-FROM docker.io/library/golang:1.26-trixie AS go
+FROM docker.io/library/golang:1.26.12-trixie AS go
 
 FROM docker.io/library/node:22-trixie-slim
 RUN apt-get update \

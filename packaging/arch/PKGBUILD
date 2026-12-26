@@ -8,7 +8,7 @@ arch=('x86_64' 'aarch64')
 url='https://github.com/4blue2/portableDiary'
 license=('MIT' 'BSD-3-Clause' 'OFL-1.1' 'LicenseRef-SCOWL')
 depends=('glibc' 'hicolor-icon-theme')
-makedepends=('go>=2:1.26.0')
+makedepends=('go>=2:1.26.12')
 optdepends=('chromium: draws the window, like Google Chrome, Brave, Vivaldi and Edge do'
             'firefox: draws the window, if there is no other browser'
             'xdg-utils: open the diary in any other browser')
