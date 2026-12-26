@@ -61,8 +61,15 @@ async function post(path, text) {
 }
 
 // alive asks whether the program still answers. A broken connection does not mean
-// that it has ended: to save a page from its menu, the browser cuts them all.
-const alive = () => post('/rpc', '{"m":"status"}').then(() => true, () => false);
+// that it has ended: to save a page from its menu, the browser cuts them all, and
+// on a slow computer this question with them. So it asks more than once.
+async function alive() {
+  for (let i = 1, t = Date.now(); ; i++) {
+    try { await post('/rpc', '{"m":"status"}'); return true; } catch { /* cut, or ended */ }
+    if (i >= 3 && Date.now() - t >= 1000) return false;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
 
 export async function rpc(m, p = {}) {
   let r;

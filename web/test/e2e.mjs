@@ -15,6 +15,21 @@ import assert from 'node:assert/strict';
 const [program, chromium, letter] = process.argv.slice(2);
 const win = process.platform === 'win32', extra = [process.env.SHOW ? '' : '--headless=new', process.env.CHROMIUM_FLAGS || ''].join(' ');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// The program ends a browser that takes too long to close. On Windows it only gets
+// hold of the script around it here, so endLate does that to the browser itself.
+async function browserPid(port) {
+  const ws = new WebSocket((await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()).webSocketDebuggerUrl);
+  const answer = await new Promise((r, x) => { ws.onerror = x; ws.onopen = () => ws.send('{"id":1,"method":"SystemInfo.getProcessInfo"}'); ws.onmessage = (m) => r(JSON.parse(m.data)); });
+  ws.close();
+  return answer.result.processInfo.find((p) => p.type === 'browser').id;
+}
+async function endLate(pid) {
+  try {
+    for (let i = 0; i < 40; i++) { process.kill(pid, 0); await sleep(100); } // 0 only asks whether it still runs
+    process.kill(pid);
+  } catch { /* it closed by itself */ }
+}
+
 const until = async (what, f, ms = 20000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(60)) { const v = await f().catch?.(() => 0) ?? 0; if (v) return v; } throw new Error('timeout: ' + what); };
 
 const files = (d) => readdirSync(d, { withFileTypes: true, recursive: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name));
@@ -50,12 +65,14 @@ function bench(name, PORT) {
     ws.onmessage = (m) => { const d = JSON.parse(m.data); wait.get(d.id)?.(d); wait.delete(d.id); };
     const send = (method, params = {}) => new Promise((r, x) => {
     if (ws.readyState !== WebSocket.OPEN) return x(new Error('the window is closed'));
+    setTimeout(() => x(new Error('the window does not answer')), 30000);
     wait.set(++id, (d) => (d.error ? x(new Error(d.error.message)) : r(d.result))); ws.send(JSON.stringify({ id, method, params })); });
     const js = async (e) => { const r = await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || 'js'); return r.result.value; };
-    // Closing the last window ends Chrome, except when it runs without windows.
-  const shut = () => send(process.env.SHOW ? 'Page.close' : 'Browser.close').catch(() => {});
+  const pid = win ? await browserPid(PORT) : 0;
+  // Closing the last window ends Chrome, except when it runs without windows.
+  const shut = () => { if (win) w.gone = endLate(pid); return send(process.env.SHOW ? 'Page.close' : 'Browser.close').catch(() => {}); };
   const w = {
-      p, exited, js, send, ms: 0,
+      p, exited, js, send, shut, ms: 0,
       see: (t, ms) => until(`"${t}" on the page`, () => js(`document.body?.innerText.includes(${JSON.stringify(t)})`), ms).catch(async (e) => { throw new Error(e.message + '\n--- the page says:\n' + await js('document.body.innerText').catch(() => '(gone)')); }),
       click: (t) => js(`[...document.querySelectorAll('button')].find(b=>b.textContent===${JSON.stringify(t)}).click()`),
       fill: (q, v) => js(`(()=>{const i=document.querySelector(${JSON.stringify(q)});i.focus();i.value=${JSON.stringify(v)};i.dispatchEvent(new Event('input',{bubbles:true}))})()`),
@@ -90,8 +107,9 @@ function bench(name, PORT) {
   // end also stops a program that a failed test left running, and its window.
   const end = async () => {
     for (const w of running) {
-      await Promise.race([w.send('Browser.close').catch(() => {}), sleep(1000)]);
+      await Promise.race([w.shut(), sleep(1000)]);
       if (w.p.exitCode === null) { await Promise.race([w.exited, sleep(8000)]); w.p.kill(); }
+      await w.gone; // or it is in the way of the next run
     }
     await sleep(500);
     try { rmSync(base, { recursive: true, force: true, maxRetries: 5 }); } catch { /* temp */ }
@@ -371,6 +389,11 @@ async function shortcuts({ stick, open, step }) {
     await w.type(' ' + i); text += ' ' + i;
     await w.js(`new Promise((r) => setTimeout(() => { window.stop(); r(); }, ${i && 690 + i * 4}))`);
   }
+  // On a slow computer, it also cuts the question whether the program still runs.
+  await w.see('INSERT TIME'); await w.saved();
+  await w.js(`(() => { const f = window.fetch; window.cuts = 0; window.fetch = (...a) => { const r = f(...a); if (cuts < 2) { cuts++; stop(); } return r; }; stop(); })()`);
+  await until('both questions are cut', () => w.js('cuts === 2'));
+  await w.type(' end'); text += ' end';
   await w.see('INSERT TIME'); await w.saved();
   await sleep(5000); // longer than the program waits for a window that is gone
   assert.equal(await w.text(), text);
