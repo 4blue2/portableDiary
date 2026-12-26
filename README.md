@@ -57,10 +57,21 @@ and if a diary is too new, it says so and changes nothing.
 
 ## Installed on Linux
 
-The program can also be installed like any other, for example with the Arch package
-below. It is then called `portablediary`, keeps the diary in `~/portableDiary/diary`,
-and is updated together with the system instead of in Vault. Updating or removing the
-package never touches the diary.
+On Arch Linux, Omarchy and other x64 systems with pacman, these commands download the
+package, check it, and install it:
+
+```
+curl -fLO https://github.com/4blue2/portableDiary/releases/latest/download/portablediary.pkg.tar.zst
+curl -fLO https://github.com/4blue2/portableDiary/releases/latest/download/portablediary.pkg.tar.zst.sha256
+sha256sum -c portablediary.pkg.tar.zst.sha256
+sudo pacman -U portablediary.pkg.tar.zst
+```
+
+Start it from the menu, or with `portablediary`. The same commands install a newer
+version, and `sudo pacman -R portablediary` removes it.
+
+An installed program keeps the diary in `~/portableDiary/diary`, and is not updated in
+Vault. Updating or removing the package never touches the diary.
 
 To bring in the diary from a stick, choose **Import**. To work directly on the stick
 instead, start it with `portablediary --data <path of the folder "diary">`.
@@ -139,6 +150,8 @@ folder that goes to `pkgbuilds/portablediary` in
 [Omarchy's repository](https://github.com/omacom/omarchy-pkgs). It downloads a version
 from GitHub, so that version has to be there first, as a public release with the tag
 `v<version>`. Then set `pkgver`, and on Arch run `updpkgsums` and `makepkg` in that folder.
+Upload the result to the same release as `portablediary.pkg.tar.zst`, with its checksum in
+`portablediary.pkg.tar.zst.sha256`: the commands above always take them from the newest one.
 
 | Folder | What is in it |
 | --- | --- |

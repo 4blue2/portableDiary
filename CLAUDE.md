@@ -71,7 +71,7 @@ All scenarios together take about 70 seconds. `replacing` (updating from the win
 
 The user updates copies in Vault → Update with that zip, so keep `dist/portableDiary-<version>.zip` in place.
 
-`packaging/arch` builds a version from its public GitHub release, tag `v<version>`. Only after that release exists, set `pkgver` there and fill the checksum with `updpkgsums`; until then the recipe stays at the last published version, so that it always works. Publishing a release or submitting the package is up to the user.
+`packaging/arch` builds a version from its public GitHub release, tag `v<version>`. Only after that release exists, set `pkgver` there and fill the checksum with `updpkgsums`; until then the recipe stays at the last published version, so that it always works. Then build it on a clean Arch and upload it to that release as `portablediary.pkg.tar.zst`, with `portablediary.pkg.tar.zst.sha256`: the install commands in README.md take both from the newest release and fail without them. Publishing a release or submitting the package is up to the user.
 
 ## How it fits together
 
