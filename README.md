@@ -5,13 +5,18 @@ Linux and macOS, with nothing to install.
 
 ## Use it
 
-Copy the folder `dist/portableDiary` to a USB stick, or anywhere on a computer.
+Download `portableDiary-<version>.zip` from
+[Releases](https://github.com/4blue2/portableDiary/releases), unpack it, and copy the
+folder to a USB stick, or anywhere on a computer.
 
 | System | Start |
 | --- | --- |
 | Windows 10 or later | double-click `portableDiary.exe` |
 | Linux (x64, ARM64) | `sh start-linux.sh` |
 | macOS 12 or later | double-click `portableDiary.app` |
+
+Windows and macOS may warn you the first time, because the program does not carry a
+paid certificate. `README.txt` in the folder says how to start it anyway.
 
 It needs a browser on the computer, because that draws its window: Chrome, Edge,
 Brave, Chromium, Vivaldi or Firefox. The diary is created next to the program, in the folder
@@ -84,7 +89,14 @@ it cannot, and [docs/FORMAT.md](docs/FORMAT.md) for the file format.
 
 ## Build it
 
-You need Go 1.26. This makes all versions at once:
+You need Go 1.26 or later. For a program to try out, this is enough:
+
+```
+go build ./cmd/portablediary
+```
+
+It keeps its diary next to itself, in the folder `diary`. This makes the finished folder
+with the programs for all systems, and the zip:
 
 ```
 go run ./tools/build
@@ -96,7 +108,9 @@ and stops if one of them does not work. It then replaces the program in
 
 The first build makes `tools/build/signing.key`. Copies in use only accept updates
 signed with it, so **back it up and keep it private**. If it is lost, they can only be
-updated by copying files. To release a version, raise `latest` in
+updated by copying files. The key of the released versions is not in here, so in a copy of
+this repository the build stops. Empty `internal/update/public.key` first, and it makes a
+key of your own; your programs then accept only your versions. To release a version, raise `latest` in
 `tools/build/main.go` and the numbers in `tools/build/assets/app.rc`.
 
 Tests:
